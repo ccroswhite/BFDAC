@@ -4,15 +4,15 @@ current servo, VB1 V_eb compensator.  Same launch/report pattern as servo_loop.p
 
 Blocks (one deck per block and kind):
   vfr  : U904A OPA1612 PI error amp -> R918 100 -> BCP56 sink (2.2 R emitter) on the
-         VFR node (100u UKL + 1u) fed by the 150 mA replica current (MR_p/MR_m sources).
+         VFR node (100u A768 polymer + 1u) fed by the 150 mA replica current (MR_p/MR_m sources).
          ac = loop gain (series injection at the sense), noise = V(vfr), tran = start-up.
   vcm  : U904B OPA1612 -> 47 R -> BC847 V_be multiplier (1.43k/1k, 470 R pull-up from
          +5A) -> BCP56 / BCP53 followers, 2.2 R emitters, 2.2 R series -> VCM node
-         (10u X7R + 100u UKL).  Load = 128 base networks as 12.9 R to the FF mean
+         (10u X7R + 100u A768 polymer).  Load = 128 base networks as 12.9 R to the FF mean
          level (23.6 mA sunk) with 23 mA RTZ-edge current pulses at 98.3 kHz.
          ac = loop gain, zout = |Z(vcm)|, noise = V(vcm), tran = pulse response + start-up.
   padb : U907 OPA1656 A = diff-amp 0.25 x (padb_ep - vee15), B = integrator vs 3.568 V
-         -> 1k -> padb_base (Cpadb 100u) -> Mpad_p/m (Si1555DL_N) + Rpad 286 to VEE15.
+         -> 1k -> padb_base (Cpadb 100u) -> Mpad_p/m (Si1553CDL_N) + Rpad 286 to VEE15.
          ac = loop gain, noise = V(padb_base), tran = start-up (VEE15 ramp) with clamp.
   vb1  : DC temperature sweep: QR1 replica current with the diode-connected 2SA1036K
          compensator chain (VE1 - 57.6 R - Q902 - 590 R) versus a fixed 5.94 V VB1.
@@ -38,6 +38,7 @@ OPAMPS = {                      # e_n, i_n, GBW, output short-circuit current (d
     "opa1656": dict(en=2.9e-9, inn=6e-15, gbw=53e6, isc=45e-3),
 }
 MODELS = """.model Si1555DL_N VDMOS(Rg=3 Vto=1.1 Rd=200m Rs=150m Rb=250m Kp=2 Cgdmax=.1n Cgdmin=.005n Cgs=.01n Cjo=.01n Is=2p ksubthres=.1 Vds=20 Ron=500m Qg=.8n)
+.model Si1553CDL_N VDMOS(Rg=7.2 Vto=1.0 Rd=100m Rs=100m Rb=150m Kp=1.6 Cgdmax=30p Cgdmin=3p Cgs=32p Cjo=8p Is=2p ksubthres=.1 Vds=20 Ron=325m Qg=.55n)
 .model 2SA1036K PNP(Is=60f Bf=194.1 Vaf=31.85 Ikf=1.986 Ise=60f Ne=1.449 Br=8.869 Var=100 Ikr=59.05m Isc=60.1p Nc=1.743 Nk=1.003 Re=110m Rb=1.744 Rc=259.6m Cje=60.61p Mje=520.4m Cjc=21.13p Mjc=404.3m Tf=14.87p Xtf=121.2 Vtf=54.43 Itf=27.78m Tr=102.1n Xtb=1.5 Vceo=32 Icrating=0.5 mfg=Rohm)
 .lib """ + LIB + """
 .model Dcl D(Is=1e-12 N=1)
@@ -48,10 +49,10 @@ MODELS = """.model Si1555DL_N VDMOS(Rg=3 Vto=1.1 Rd=200m Rs=150m Rb=250m Kp=2 Cg
 # tunable compensation (schematic nominal values first)
 # VFR: first pass (R_th 4.12k, R_ref 10k, C_pi 100n) gave 28 nV @ 10 Hz (i_n x 14k + thermal) -> divider
 # 1.18k/634 (R_th 412) and R_ref 1k / C_pi 1u film / R_pi 100 (same integrator corner and zero)
-VFR = dict(opamp="opa1612", r_th=412, r_ref=1e3, c_pi=1e-6, r_pi=100, r_b=100, r_e=2.2, c_bulk=100e-6, esr=0.3, c_hf=1e-6)
+VFR = dict(opamp="opa1612", r_th=412, r_ref=1e3, c_pi=1e-6, r_pi=100, r_b=100, r_e=2.2, c_bulk=100e-6, esr=0.036, c_hf=1e-6)
 # VCM: 2026-10-07 rail 5 V -> 3.3 V and SOT-223 pair -> BC817-40 / BC807-40 (SOT-23); I_q target ~35 mA (> 24 mA peak)
-VCM = dict(opamp="opa1612", v_rail=3.3, r_drv=47, r_pu=470, r_m1=1.43e3, r_m2=1e3, r_e=2.2, r_o=2.2, c_x7r=10e-6, c_bulk=100e-6, esr=0.3, c_f=0)
-PADB = dict(opamp="opa1656", r_in=40.2e3, r_fb=10e3, r_i=100e3, c_i=1e-6, r_g=1e3, c_g=100e-6, esr=0.3, rpad=286)
+VCM = dict(opamp="opa1612", v_rail=3.3, r_drv=47, r_pu=470, r_m1=1.43e3, r_m2=1e3, r_e=2.2, r_o=2.2, c_x7r=10e-6, c_bulk=100e-6, esr=0.036, c_f=0)
+PADB = dict(opamp="opa1656", r_in=40.2e3, r_fb=10e3, r_i=100e3, c_i=1e-6, r_g=1e3, c_g=100e-6, esr=0.036, rpad=286)
 
 
 def opamp(tag, p, inp, inn, out, clamp=None):
@@ -192,9 +193,9 @@ def deck_padb(kind):
     s += f"""V_ee   vee15 0 DC -15 {'PWL(0 0 10m -15)' if ramp else ''}
 V_bus  bus 0 DC 1.0
 * --- plant: two padding MOSFETs sharing the gate, 286 R each to VEE15 ---
-Mp     bus g ep ep Si1555DL_N
+Mp     bus g ep ep Si1553CDL_N
 Rpad_p ep vee15 {c['rpad']}
-Mm     bus g em em Si1555DL_N
+Mm     bus g em em Si1553CDL_N
 Rpad_m em vee15 {c['rpad']}
 C_g    g cg1 {c['c_g']:.4g}
 R_esr  cg1 0 {c['esr']}
@@ -212,7 +213,7 @@ C_938  pi_n pi_out {c['c_i']:.4g}
 {opamp('b', p, 'pi_p', 'pi_n', 'pi_out', clamp='Dz2v7')}"""
     if inject:
         s += "V_inj ep_s ep AC 1\n"
-    s += ".nodeset V(g)=0.66 V(ep)=-0.7 V(em)=-0.7 V(pi_out)=0.66 V(pd_out)=3.568 V(pi_n)=3.568 V(pi_p)=3.568 V(pd_p)=-0.14 V(pd_n)=-0.14\n"
+    s += ".nodeset V(g)=0.59 V(ep)=-0.7 V(em)=-0.7 V(pi_out)=0.59 V(pd_out)=3.568 V(pi_n)=3.568 V(pi_p)=3.568 V(pd_p)=-0.14 V(pd_n)=-0.14\n"
     if kind == "ac":
         s += (".ac dec 50 1m 10Meg\n"
               ".meas AC fc WHEN mag(V(ep)/V(ep_s))=1\n"

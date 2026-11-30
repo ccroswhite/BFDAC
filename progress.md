@@ -6933,3 +6933,98 @@ HD4 -132.3 / HD8 -150.9, per-harmonic floor -130.8 dBc.
 First launch attempt silently no-oped: -Only arrived as one string
 "cb2m100,padmis" and `$Only -contains` produced an empty name list; fixed
 by passing the list through -Command.
+
+## 2026-11-25 RTL BUG FOUND + FIXED: rev-path unsigned '0 ternary (persona post-peak tail)
+
+cap_0000_impulse.txt's post-peak tail (±5e10, ~90k outputs, -32 dB
+filter-shaped echo, ~775 FS pedestal) root-caused to
+polyphase_mac_engine.sv: both preg_rev_out ternaries used unsized '0,
+making the conditional unsigned and degrading >>> to logical >>:
+- gen_split_lo: rev_en ? dsp_preg_rev + ((dsp_preg_rev_lo+4096)>>>13) : '0
+  -> negative rev partials inject +2^35 = +3.44e10
+- gen_exp_shift: rev_en ? (dsp_preg_rev+rnd_bias)>>>exp_r : '0
+  -> injects +2^(48-exp) on negative partials
+Explains everything: fwd untainted (no ternary), leading half clean
+(rev contributes exact zeros), standalone probe clean at all depths
+(exp=0 -> >>>0 sign-invariant), failure precisely when impulse enters
+win_rev[3] (split engine, >>>13). Fix: '0 -> 48'sd0 both branches.
+Adder-tree + TB ? : '0 sites are value-selects (no shifts) - benign.
+
+Verification (tb_stereo_probe): post-peak residual 5.3e10 -> 1.1e9
+(48x, quant scale); rev[3] fires correctly through mirror transit.
+rev[0..2] still empty at run end - stimulus too short for window
+transit (need ~16384+ shifts); extended run in flight (sp_run.log).
+
+Also confirmed: sample_accept cannot clobber emit_active (emit drains
+2 cycles before input_frame_done enables the next accept - the
+emit_active<=0 under sample_accept is unreachable defensive code).
+TB pacing bug was wait(state==0) NBA race -> double-nsv -> every other
+send dropped (ovf=1, half write count); fixed with sample_accept
+handshake in send().
+
+Full verification (extended sp_run, 34,816 sends at strict 1:1
+sample_accept pacing): impulse marched win_rev[3->2->1->0] exactly on
+schedule (boundary_rev_reg fired at shifts 10240/12288/14336),
+rev[0..3] partials all fired in order, s1a IR bit-exact symmetric
+(mirror-diff = 0 with +1 phase-emit alignment), final post-peak
+residual ~1.1e9 = 1 LSB of the Q1.17 stage-1B ROMs at 2^47 scale
+(quantization floor). ovf=1 flag is benign (latches on any nsv pulse
+spanning a non-accepting edge; sends:writes = 1:1).
+
+## 2026-11-25 (cont.) PERSONA RUN CONFIRMED CLEAN + validator fixed
+
+Re-ran tb_persona_projection FID 0x0000 impulse after three runner
+false starts: (a) PowerShell execution-policy block, (b) a stray '@('
+line in run_persona_projection.ps1 making it unparseable (removed),
+(c) proj.hex lives in build/voicing_sim4 and must be copied into the
+Testbench dir (xsim cwd; -Image path arg got backslash-mangled through
+Start-Process -ArgumentList - copied manually instead).
+
+The "tail persisting post-fix" scare was a stale-capture artifact:
+the persona sim had never actually re-run since the fix, so
+cap_0000_impulse.txt still held pre-fix data until this run.
+
+Post-fix persona result: impulse response BIT-EXACT vs expected
+cascade - peak-aligned residual max 2.6e5 vs peak 2.18e12 (~7 orders
+down = rounding LSBs), mirror-diff exactly 0, dc_gain 16.0000 FS
+(ratio 1.0000), gain delta -0.00 dB at 1k/20k, image floor identical
+to expected. validate_persona.py: 6/6 PASS.
+
+validate_persona.py analyze_impulse also fixed: spectral checks were
+raw-LSB hanning-window FFT bins vs audit 0 dB (gain +163 dB constant)
+plus window leakage inflating image_floor ~13 dB. Now peak-aligns
+measured vs expected IR, common span, same FFT, and reports
+meas-vs-exp deltas (gain_1k/gain_20k) and meas vs exp image floor.
+
+Instrumented dumps remain wired in tb_persona_projection.sv
+(cap_<fid>_s1a/mac/win.txt: s1a stream, per-MAC fwd/rev partials at
+snapshot, boundary/boundary_rev regs at shift writes) - useful for
+the remaining personas; strip before regressions if file I/O matters.
+
+## 2026-11-29 TUB-1 POWER: selector repaired, +-16.2 V buck pre-reg, transformer bench data
+
+**Mains selector (user ruling "A"):** opto window selector repaired + T903 aux-winding OV
+trip added (bom 17p "CURRENT SELECTOR"). Fixes: LM393 pull-ups, comparator polarity (opto ON =
+115 V proof), 10 uF average-responding sense, U813 across the opto LED, 85/140 V window,
+mains-rated 2512/1206 resistors, hysteresis, one-shot U816 latch (Q/QN = no overlap),
+SEL_ARM / SEL_ARM_D timing (renamed from ARM/ARM_D - AP naming clash), SSR LED 10.8 mA,
+OV-trip latch, D823 timer reset. Pure hardware; AP readback deferred (user).
+
+**Transformer bench data (user, unloaded, 121.34 V mains):** 2x18 V/1.0 A = 21.59 VAC,
+2x9 V/0.6 A = 10.83 VAC, 2x6 V/2.5 A = 7.46 VAC (meter AC filter >20 Hz; the >200 Hz
+readings under-read 60 Hz). Rise 1.14-1.18x. At 132 V line: VRAW16 32.7 V, VRAW9 15.9 V,
+VRAW6 10.7 V, aux 15.9 V vs 19 V trip (wrong wiring >= 24 V).
+
+**+-16.2 V pre-reg UN-PARKED -> buck (user):** T902 = 2x18 VAC/1.0 A, one coil per rail into
+its own bridge (no centre tap); LMR38010FDDAR per rail (negative one floating, output to GND),
+400 kHz free-run, 2-stage damped LC, then the unchanged LT3045/LT3094 banks (bom 17q).
+Also fixed: VRAW16 bleeder 1k -> 4.99k (was 1.1 W in 0.5 W), raw 100 n 16 V -> 50 V,
+LDO EN/UV 130k -> 120k. ERC 0. xcheck FAIL (29) is the separate in-progress IV-sheet
+L_iso/R_damp refdes collision (L71/L72/R71-R73 shared by both channels), not PREREG.
+
+**Open:** bench the buck chain; V8P3 winding rating if the 0.6 A 9 V part replaces the RN-10;
+MPN review list (TNPW numeric value codes etc.).
+
+- **Bridge diodes (2026-11-29, user ruling): silicon Schottky on all power-rail bridges, no SiC.** ngspice steady-state comparison (per-diode 22 R/100 n snubbers, assumed 100/50 uH leakage): 18 V bridge Si Schottky 26.72 V / 29.9 mV ripple / 28.2 uV 0.3-30 MHz / 0.19 V/us vs SiC IDK20G120C5 26.15 V / 29.9 mV / 28.0 uV / 0.19 V/us; 9 V identical except Vdc 11.79 vs 11.25 V. Buck input ripple (63 mV RMS 0.3-30 MHz) is ~67 dB above any rectifier HF. D7801-D7808 MBR10100 (generic) -> Vishay V10P10-M3/86A (SMPC, custom footprint bfdac:D_Vishay_SMPC_TO-277A_K1A2, pad 1 = K tab, pad 2 = both anode leads); 6/9 V stay STPS10L60D, sense bridges stay S1J-13-F, R7902 stays 4.7 R. xcheck PASS, ERC 0/0.
+- **2026-11-29 follow-up (user ruling):** 6 VAC (D7701-D7708) and 9 VAC (D7901-D7904) bridges also moved from TO-220 STPS10L60D to V10P10-M3/86A, so all 20 power-bridge legs share one SMD MPN. V10P10 VF 0.51 V typ @5 A vs STPS10L60D ~0.48 V @10 A: 6 V low-line trough loses ~0.1-0.3 V of its ~1.3-1.5 V margin.
+- **2026-11-30:** bridge snubber caps (20 x, C7771-74/C7781-84/C7891-98/C7941-44) GRM1885C2A104JA01D (does not exist) -> Murata GRM31C5C2A104JA01L 100 n 5 % C0G 100 V 1206; LMR38010 VIN HF bypass C7811/C7826 split to KEMET C0805F104K1RACAUTO 100 n 10 % X7R 100 V 0805 (open-mode, AEC-Q200).

@@ -320,19 +320,109 @@
      "name": "C_col_p",
      "type": "C",
      "nodes": [
-      "col_p",
+      "cas_p",
       "0"
      ],
-     "value": "12n"
+     "value": "15n"
     },
     {
      "name": "C_col_m",
      "type": "C",
      "nodes": [
+      "cas_m",
+      "0"
+     ],
+     "value": "15n"
+    },
+    {
+     "name": "L_iso_p",
+     "type": "L",
+     "nodes": [
+      "cas_p",
+      "col_p"
+     ],
+     "value": "680n"
+    },
+    {
+     "name": "L_iso_m",
+     "type": "L",
+     "nodes": [
+      "cas_m",
+      "col_m"
+     ],
+     "value": "680n"
+    },
+    {
+     "name": "R_damp_p",
+     "type": "R",
+     "nodes": [
+      "cas_p",
+      "col_p"
+     ],
+     "value": "27"
+    },
+    {
+     "name": "R_damp_m",
+     "type": "R",
+     "nodes": [
+      "cas_m",
+      "col_m"
+     ],
+     "value": "27"
+    },
+    {
+     "name": "C_col2_p",
+     "type": "C",
+     "nodes": [
+      "col_p",
+      "0"
+     ],
+     "value": "2.2n"
+    },
+    {
+     "name": "C_col2_m",
+     "type": "C",
+     "nodes": [
       "col_m",
       "0"
      ],
-     "value": "12n"
+     "value": "2.2n"
+    },
+    {
+     "name": "C_snub_p",
+     "type": "C",
+     "nodes": [
+      "col_p",
+      "csnb_p"
+     ],
+     "value": "1n"
+    },
+    {
+     "name": "C_snub_m",
+     "type": "C",
+     "nodes": [
+      "col_m",
+      "csnb_m"
+     ],
+     "value": "1n"
+    },
+    {
+     "name": "R_snub_p",
+     "type": "R",
+     "nodes": [
+      "csnb_p",
+      "0"
+     ],
+     "value": "15"
+    },
+    {
+     "name": "R_snub_m",
+     "type": "R",
+     "nodes": [
+      "csnb_m",
+      "0"
+     ],
+     "value": "15"
     },
     {
      "name": "R_off_p",
@@ -521,7 +611,7 @@
      "name": "M6p",
      "type": "M",
      "nodes": [
-      "col_p",
+      "cas_p",
       "m6g_p",
       "mid_p",
       "mid_p"
@@ -541,7 +631,7 @@
      "name": "M6m",
      "type": "M",
      "nodes": [
-      "col_m",
+      "cas_m",
       "m6g_m",
       "mid_m",
       "mid_m"

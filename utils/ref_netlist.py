@@ -34,7 +34,7 @@ RULES = [
     (r"^(Mpad_[pm]|Rpad_[pm]|Cpadb)$", ("padding", False, None)),
     (r"^(R_bleed_|C_bus_)", ("bus", False, None)),
     (r"^(R_bias|C_q4)$", ("reference", False, None)),
-    (r"^(R_off_|R_f_|C_f_|C_col_)", ("iv", False, None)),
+    (r"^(R_off_|R_f_|C_f_|C_col_|L_iso_|R_damp_|C_col2_|C_snub_|R_snub_)", ("iv", False, None)),
 ]
 
 def classify(name):

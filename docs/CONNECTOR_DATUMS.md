@@ -51,7 +51,7 @@ parallel to board — keep all harness landings near their board edges.
 | J930/J933 | 3 | 1776511 | SMPS mains feed | |
 | J931/J932 | 3 | 1776511 | V12SOM DC harness (3× 12 A pins paralleled) | |
 
-(J923/J928 = XF-CONN 4-pos 1776524 — same family, same datum rules.)
+(J923 = XF-CONN (J928 deleted 2026-11-29 - T902 now 4 secondary leads on J925); 4-pos 1776524 — same family, same datum rules.)
 
 ## Tub-1 PREREG board (`on_board=no`, separate PCB)
 

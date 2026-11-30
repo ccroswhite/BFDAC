@@ -60,7 +60,7 @@ def deck_partition(ref, refmap, sfx=""):
 MERGE = {"casb2_m": "casb2_p"}
 
 def pin_order(t):
-    return {"R": ["1", "2"], "C": ["1", "2"], "Q": ["C", "B", "E"], "M": ["D", "G", "S"]}[t]
+    return {"R": ["1", "2"], "C": ["1", "2"], "L": ["1", "2"], "Q": ["C", "B", "E"], "M": ["D", "G", "S"]}[t]
 
 def main():
     ref = json.load(open(os.path.join(ROOT, "hw", "ref_netlist.json")))

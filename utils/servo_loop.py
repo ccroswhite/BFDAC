@@ -1,6 +1,6 @@
 """CASB2 servo loop deck (bom 17(k), 2026-10-01): stability, noise, start-up.
 
-Reduced plant: the M6p cascode leg of the locked deck (Si1555DL_N model, Rg6
+Reduced plant: the M6p cascode leg of the locked deck (Si1553CDL_N model, Rg6
 100 R, R_off 132.4 from +15, C_col 12 n) with the M5/tail current replaced by
 a 75 mA sink whose compliance collapses below 0.3 V (so start-up with M6 off is
 represented).  Servo: FET/bipolar op-amp as integrator, sense R_s1 + C_f + R_s2
@@ -70,11 +70,12 @@ def deck(name, kind):
     inject = kind == "ac"
     s = f"""* CASB2 servo loop deck: {name} / {kind}
 .model Si1555DL_N VDMOS(Rg=3 Vto=1.1 Rd=200m Rs=150m Rb=250m Kp=2 Cgdmax=.1n Cgdmin=.005n Cgs=.01n Cjo=.01n Is=2p ksubthres=.1 Vds=20 Ron=500m Qg=.8n)
+.model Si1553CDL_N VDMOS(Rg=7.2 Vto=1.0 Rd=100m Rs=100m Rb=150m Kp=1.6 Cgdmax=30p Cgdmin=3p Cgs=32p Cjo=8p Is=2p ksubthres=.1 Vds=20 Ron=325m Qg=.55n)
 * --- plant: M6p leg ---
 V_roff v_roff 0 DC 15 {'' if kind != 'tran' else 'PWL(0 0 10m 15)'}
 R_off  v_roff col 132.4
 C_col  col 0 12n
-M6     col m6g mid mid Si1555DL_N
+M6     col m6g mid mid Si1553CDL_N
 Rg6    casb2 m6g 100
 B_sink mid 0 I=75m*V(mid)/sqrt(V(mid)**2+0.01)
 C_mid  mid 0 1n
