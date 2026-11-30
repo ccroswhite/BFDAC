@@ -23,7 +23,8 @@
 #   shallow-rail gate: VRAIL 8 -> R_off ~45R, rail-noise gain into the summing node x2.8.
 # VPADRAIL: padding-mirror return rail (default -15); Rpad rescaled from 286R so the pad current stays
 #   ~47.5 mA (MOSFET source ~-1.4 V). Item 13 shallow-rail gate.
-# Usage: python gen_noise100.py [run]   env: VVG VRAIL VOUTDC NPAR RF PADMOS RG5 MIS DUTY EROFF VPADRAIL
+# CASMOS: Si1555DL_N (default) or Si1553CDL_N for the cascode / MR / pad MOSFETs
+# Usage: python gen_noise100.py [run]   env: CASMOS VVG VRAIL VOUTDC NPAR RF PADMOS RG5 MIS DUTY EROFF VPADRAIL
 import os
 import re
 import sys
@@ -152,6 +153,9 @@ src = re.sub(r"^\.tran .*$", ".noise V(diffout) Vin dec 40 20 20k\n.meas NOISE v
 src = re.sub(r"^\.save .*$", "", src, flags=re.M)
 src = src.replace(".options gmin=1e-10 abstol=1e-10 reltol=1e-5 plotwinsize=0",
                   ".options gmin=1e-12 abstol=1e-12 reltol=1e-4 plotwinsize=0")
+if os.environ.get("CASMOS", "Si1555DL_N") == "Si1553CDL_N":   # Si1553CDL-T1-GE3 (replaces obsolete Si1555DL), datasheet fit
+    src = re.sub(r"(?<!\.model )Si1555DL_N", "Si1553CDL_N", src)
+    src = re.sub(r"(\.model Si1555DL_N VDMOS\([^)]*\))", lambda m: m.group(1) + chr(10) + ".model Si1553CDL_N VDMOS(Rg=7.2 Vto=1.0 Rd=100m Rs=100m Rb=150m Kp=1.6 Cgdmax=30p Cgdmin=3p Cgs=32p Cjo=8p Is=2p ksubthres=.1 Vds=20 Ron=325m Qg=.55n)", src, count=1)
 src = src.replace("* BFDAC CO-SIM v93 - FFT GATE", f"* BFDAC N7 gate {TAG} - FULL-PLANT .noise (static midcode, behavioral I/V + noise copiers) from v93")
 cir = os.path.join(LT, f"bfdac_cosim{TAG}.cir")
 open(cir, "w").write(src)

@@ -7028,3 +7028,14 @@ MPN review list (TNPW numeric value codes etc.).
 - **Bridge diodes (2026-11-29, user ruling): silicon Schottky on all power-rail bridges, no SiC.** ngspice steady-state comparison (per-diode 22 R/100 n snubbers, assumed 100/50 uH leakage): 18 V bridge Si Schottky 26.72 V / 29.9 mV ripple / 28.2 uV 0.3-30 MHz / 0.19 V/us vs SiC IDK20G120C5 26.15 V / 29.9 mV / 28.0 uV / 0.19 V/us; 9 V identical except Vdc 11.79 vs 11.25 V. Buck input ripple (63 mV RMS 0.3-30 MHz) is ~67 dB above any rectifier HF. D7801-D7808 MBR10100 (generic) -> Vishay V10P10-M3/86A (SMPC, custom footprint bfdac:D_Vishay_SMPC_TO-277A_K1A2, pad 1 = K tab, pad 2 = both anode leads); 6/9 V stay STPS10L60D, sense bridges stay S1J-13-F, R7902 stays 4.7 R. xcheck PASS, ERC 0/0.
 - **2026-11-29 follow-up (user ruling):** 6 VAC (D7701-D7708) and 9 VAC (D7901-D7904) bridges also moved from TO-220 STPS10L60D to V10P10-M3/86A, so all 20 power-bridge legs share one SMD MPN. V10P10 VF 0.51 V typ @5 A vs STPS10L60D ~0.48 V @10 A: 6 V low-line trough loses ~0.1-0.3 V of its ~1.3-1.5 V margin.
 - **2026-11-30:** bridge snubber caps (20 x, C7771-74/C7781-84/C7891-98/C7941-44) GRM1885C2A104JA01D (does not exist) -> Murata GRM31C5C2A104JA01L 100 n 5 % C0G 100 V 1206; LMR38010 VIN HF bypass C7811/C7826 split to KEMET C0805F104K1RACAUTO 100 n 10 % X7R 100 V 0805 (open-mode, AEC-Q200).
+
+## 2026-11-30 noise floor re-check after Si1555DL -> Si1553CDL-T1-GE3 (obsolete part)
+Model: Si1553CDL_N VDMOS fitted to the Vishay datasheet (Ron 0.325 R, gfs 1.5 S @ 0.7 A -> Kp 1.6,
+Ciss/Coss/Crss 38/14/6 pF, Rg 7.2 R, Vto 1.0 V assumed - datasheet gives only 0.6..1.5 V); vendor PSpice model not obtained.
+- N7 full-plant .noise (gen_noise100.py, locked plant: PADMOS 1, RG5 100, MIS 0.1 %, DUTY 0.75, EROFF 10 nV; new env CASMOS):
+    Si1555DL_N  240.1 nV = 128.29 dB0  (reproduces the 2026-09-29 baseline)
+    Si1553CDL_N 240.3 nV = 128.29 dB0  -> PASS (target 245 nV = 128.1 dB0, margin 0.18 dB)
+- P6 analytic MOSFET 1/f stack (flicker_n6.py, new env KP): M5 8.1 -> 8.6 nV, MR 9.3 -> 9.8 nV, replica 31.4 -> 35.1 nV
+  (lower gm(MR)); P6 total 56.0 -> 58.3 nV; budget stack 241.9 -> 242.5 nV = 128.2 dB0. Adding the M5/MR 1/f lines to
+  the SPICE total: ~240.7 nV = 128.27 dB0. Objective still met.
+- Loop sims (servo_loop / refs_loop): casb2 4.378 -> 4.309 V, PADB gate 0.664 -> 0.590 V; loop f_c, PM, noise, settling unchanged.
