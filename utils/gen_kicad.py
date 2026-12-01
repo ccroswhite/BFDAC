@@ -1877,9 +1877,10 @@ IV_PARTS = {  # IV sheet pass 2026-09-28 (bom 4)
     "rp01":  ("", FP["R0603"], "%s", "precision 0603 via precision_r() (LDO SET/PGFB = best-grade ruling, user 2026-10-24)"),
     "c1n":   ("1n", FP["C0603"], "GRM1885C1H102JA01D", "PGFB node HF cap, C0G 50 V"),
     "c4u7":  ("4.7u", FP["C0805"], "GRM21BR71E475KA73L", "LT3045 C_SET, X7R 25 V"),
+    "cset50": ("10u", FP["C1210"], "CL32B106KBJNNNE", "Samsung 10 uF 50 V X7R 1210 - LT3045/LT3094 C_SET on the +/-15 V POL LDOs: ~5 uF+ effective at 15 V bias (25 V 0805 4.7u keeps only ~1.5 uF)"),
     "cldo":  ("10u", FP["C1206"], "GRM31CR71E106KA12L", "LT3045 IN/OUT ceramic, X7R 25 V"),
     "c100u": ("100u", FP["CPOLY_KE"], "A768KE107M1VLAS036", "V_ROFF rail bulk, KEMET A768 aluminium polymer 100 uF 35 V 20 % 36 mR, 8x6.7 SMD (user 2026-11-29; no 10 % part at 35 V)"),
-    "fbv":   ("600R@100MHz", FP["L0603"], "BLM18PG601SN1D", "V_ROFF output ferrite (the R_off injection filter's HF leg, bom 17(l) FB9)"),
+    "fbv":   ("600R@100MHz", FP["L0603"], "BLM18AG601SN1D", "Murata 600 R @ 100 MHz, DCR 0.38 R max, 500 mA (BLM18PG601SN1D does not exist) - ~68 mV drop at 178 mA, absorbed by R_off trim - V_ROFF output ferrite (the R_off injection filter's HF leg, bom 17(l) FB9)"),
     "tp1k":  ("1.00k", FP["R0603"], "TNPW06031K00FEEA", "1k probe-isolation stub: reduces loading, does not eliminate it; 10 pF gives an approximately 16 MHz pole. Use a low-capacitance active probe for settling tests; never terminate in 50 ohms"),
 }
 
@@ -1907,6 +1908,7 @@ REFS_PARTS = {  # refs sheet pass 2026-10-06 (bom 9): REF7050 -> RC -> FET buffe
     "cfilm1u": ("1u", FP["FILMR82"], "R82DC4100DQ60J", "servo integrator C, KEMET R82 1 uF 5 % 63 V PET film, 7.2x5.0 mm P5 (IR >= 5000 s; chosen over SMD PET chip whose IR spec is >= 400 s)"),
     "c1n":    ("1n", FP["C0603"], "GRM1885C1H102JA01D", "CASB2 sense mid-node C, C0G 50 V"),
     "c4u7":   ("4.7u", FP["C0805"], "GRM21BR71E475KA73L", "LT3045 SET cap (+3V3A rail only), X7R 25 V"),
+    "cset50": ("10u", FP["C1210"], "CL32B106KBJNNNE", "Samsung 10 uF 50 V X7R 1210 - LT3045/LT3094 C_SET on the +/-15 V POL LDOs: ~5 uF+ effective at 15 V bias (25 V 0805 4.7u keeps only ~1.5 uF)"),
     "cldo":   ("10u", FP["C1206"], "GRM31CR71E106KA12L", "LT3045 IN/OUT ceramic, X7R 25 V"),
     "npn223": ("BCP56-16", FP["SOT223"], "BCP56-16,115", "NPN 80 V 1 A SOT-223: VFR sink pass (1.4 V x 150 mA = 0.21 W - the one real power node on this sheet)"),
     "npn23":  ("BC817-40", FP["SOT23_5"].replace("SOT-23-5", "SOT-23"), "BC817-40,215", "NPN 45 V 500 mA SOT-23: VCM upper follower (3.3 V rail, I_q ~41 mA -> 0.08 W)"),
@@ -1966,7 +1968,7 @@ PWR_PARTS = {  # POWER sheet pass 2026-10-12 (bom 17(l)-17(m3)): dual-mono POL r
     # P16A = 6x LT3045 (U7801-06), N16A = 6x LT3094 (U7807-12) via "lt3045"/"lt3094"/"rbal" keys.
     "cres18": ("10000u", FP["CP30SI"], "ALC70A103CF063", "KEMET ALC70 10,000 uF 63 V 30x52 snap-in, 13,000 h @ 85 C, 6.85 A @ 100 Hz; one reservoir part for every raw rail (RULED 2026-11-28 user: 63 V for >=50 % margin over peak, standardize on ALC70A103CF063); +-VRAW16, 2 per rail (~33.4 V worst peak: 18 VAC x1.414 x1.148 high line x1.15 no-load - 0.2 V)"),
     "cres9": ("10000u", FP["CP30SI"], "ALC70A103CF063", "KEMET ALC70 10,000 uF 63 V 30x52 snap-in, 13,000 h @ 85 C, 6.85 A @ 100 Hz; one reservoir part for every raw rail (RULED 2026-11-28 user: standardize on ALC70A103CF063); VRAW9, 2 caps (~17.1 V worst peak)"),
-    "cldo50":  ("10u", FP["C1206"], "GRM31CR71H106KA12L", "10 uF/50 V X7R 1206 - LT3045/LT3094 bank IN cap on the filtered raw nodes (24 V raw exceeds the 25 V cldo10 rating; datasheet min 4.7 uF on IN)"),
+    "cldo50":  ("10u", FP["C1210"], "CL32B106KBJNNNE", "Samsung 10 uF/50 V X7R 1210 (GRM31CR71H106KA12L unavailable) - LT3045/LT3094 bank IN cap on the filtered raw nodes (24 V raw exceeds the 25 V cldo10 rating; datasheet min 4.7 uF on IN)"),
     "rbleed":  ("", FP["R2010"], "TNPW2010%sFEEA", "bleeder / minimum-load resistor, TNPW2010 1 % 0.5 W (Value = resistance, MPN = 4-char code)"),
     "rbl1k":   ("1k", FP["R1206"], "RNCP1206FTD1K00", "VRAW6 bleeder 1k (0.11 W at 10.7 V peak), Vishay Dale RNCP 1206 1 % 0.5 W 100 ppm - non-precision path (user 2026-11-29)"),
     "rpi":     ("", FP["R2512"], "%s", "pi-filter series R between reservoir and LDO input bank, 2512 SMD (RULED 2026-11-27 user: 2512 for thermal headroom - generous copper pours, keep <=~55 % load): 0R47 = Stackpole CSRN2512FKR470 1 % 2 W, 4R7 = TE 35224R7JT 5 % 3 W thick film (MPN passed per value) - RC with reservoir in / LDO-cap out, thermal sharing + added 100 Hz rejection; tune at bench"),
@@ -2242,7 +2244,7 @@ def build_channel(ch, cell, core, iv, refs, d):
     iv.place("Device:C", "C685", v, 60, 235, {"1": G("p16a"), "2": GND}, **k)
     iv.place("Device:C", "C686", v, 118, 233, {"1": ("L", "VROFF_RAW"), "2": GND}, **k)
     k, v = ip("rp01", "150k", "1503"); iv.place("Device:R", "R685", v, 60, 254, {"1": ("L", "SET_U685"), "2": GND}, **k)
-    k, v = ip("c4u7");               iv.place("Device:C", "C687", v, 60, 272, {"1": ("L", "SET_U685"), "2": GND}, **k)
+    k, v = ip("cset50");             iv.place("Device:C", "C687", v, 60, 272, {"1": ("L", "SET_U685"), "2": GND}, **k)
     k, v = ip("rp01", "442k", "4423"); iv.place("Device:R", "R686", v, 118, 250, {"1": ("L", "VROFF_RAW"), "2": ("L", "PGF_U685")}, **k)
     k, v = ip("rp01", "10k", "1002");  iv.place("Device:R", "R687", v, 118, 260, {"1": ("L", "PGF_U685"), "2": GND}, **k)
     k, v = ip("c1n");                iv.place("Device:C", "C688", v, 130, 255, {"1": ("L", "PGF_U685"), "2": GND}, **k)
@@ -2493,7 +2495,7 @@ def build_channel(ch, cell, core, iv, refs, d):
                    {"1": GND, "2": G(outn)} if neg else {"1": G(outn), "2": GND}, **k)
         if rset:                                                                                    # SET: 100 uA x R_SET + 4.7u
             k, v = rp("rp01", rset, rscode); refs.place("Device:R", "R%d" % (950 + 10 * i), v, x - 30, y + 4, {"1": setn, "2": GND}, **k)
-            k, v = rp("c4u7");           refs.place("Device:C", "C%d" % (nb + 3), v, x - 30, y + 22, {"1": setn, "2": GND}, **k)
+            k, v = rp("cset50" if outn in ("p15a", "n15a", "vee15") else "c4u7"); refs.place("Device:C", "C%d" % (nb + 3), v, x - 30, y + 22, {"1": setn, "2": GND}, **k)
         else:                                                                                       # VE1: SET driven by U905A, 100n HF only
             k, v = rp("c100n");          refs.place("Device:C", "C%d" % (nb + 3), v, x - 30, y + 22, {"1": setn, "2": GND}, **k)
         k, v = rp("rp01", rpgt, rpgtc);  refs.place("Device:R", "R%d" % (951 + 10 * i), v, x + 28, y + 6, {"1": G(outn), "2": pgf}, **k)

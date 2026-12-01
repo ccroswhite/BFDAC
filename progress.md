@@ -7039,3 +7039,31 @@ Ciss/Coss/Crss 38/14/6 pF, Rg 7.2 R, Vto 1.0 V assumed - datasheet gives only 0.
   (lower gm(MR)); P6 total 56.0 -> 58.3 nV; budget stack 241.9 -> 242.5 nV = 128.2 dB0. Adding the M5/MR 1/f lines to
   the SPICE total: ~240.7 nV = 128.27 dB0. Objective still met.
 - Loop sims (servo_loop / refs_loop): casb2 4.378 -> 4.309 V, PADB gate 0.664 -> 0.590 V; loop f_c, PM, noise, settling unchanged.
+
+## 2026-11-30 analog power-rail noise, end of LDO chains (FF -> cascode -> I/V)
+- Chain (+-16.2 V, feeds V_ROFF/P15A/N15A/VEE15): reservoir ~150 mVpp 120 Hz (calc) -> LMR38010 ~0.3 mVpp 120 Hz
+  (assumed ~55 dB line rejection), ~5 mVpp 400 kHz (calc) -> 2x LC: 400 kHz ~3 uVpp (-124 dB) -> 6x LT3045/LT3094 bank:
+  ~5 nVpp 120 Hz, ~1 nVpp 400 kHz, own noise 0.14 uVrms (20 Hz-20 kHz) -> POL LT3045/LT3094: own noise 0.35 uVrms
+  = 2.45 nV/rtHz band-average (DS 0.8 uVrms 10 Hz-100 kHz, LT3041 spectral shape) - upstream > 80 dB below it.
+  V33FF = ADP7158 own noise ~1.34 uVrms 20 Hz-20 kHz (~9.5 nV/rtHz avg, from DS 1.6 / 0.9 uVrms figures).
+- gen_noise100 BUG FIXED: FF-rail copier Rn_ff was anchored on a comment absent from cosim93 and its node was only
+  referenced inside B-sources (LTspice drops such a node) -> no prior run carried FF-rail noise. Now inserted next to
+  Vcb2 with an E-source terminal. New env: RAILEN (per-rail e_n override, + vcc15/vee15 copiers), NSEL (static code), TOP.
+- Coupling (1 uV/rtHz per rail, Si1553CDL locked plant; integrated 20 Hz-20 kHz, 28R domain, V/V):
+    midcode (idle): vfr .029, vee15 .015, padb .015, vg .004, roff .002, ref .002, ve1 .0018, vb1 .0009, ff .0005, cb2/vcc15 ~0
+    static full scale (NSEL 64): ref 3.54, ff .55, ve1 .31, vb1 .16, vfr .049, vee15/padb .043, vg .004, roff .002
+- With realised densities: idle 0.17 nV total (negligible vs 240.3 nV); full scale 21 nV static (~15 nV at a 0 dBFS
+  sine, 20 nV of it VREF) -> ~240.8 nV, +0.04 dB.
+- VREF spec TIGHTENED 55 -> 10 nV/rtHz (user 2026-11-30): at 55 n the multiplicative path adds ~138 nV at 0 dBFS.
+  Realised ~5.7 nV/rtHz. Deck default EN["ref"] = 10 n: idle 240.3 nV = 128.29 dB0 (unchanged); static full scale with
+  every rail at its spec limit 243.2 nV = 128.18 dB0 -> PASS.
+- Open: full-scale figures are a static-code proxy; a transient tone-injection run (gen_cosim79 style) would measure the
+  signal-present coupling directly.
+
+### 2026-11-30 — Rail-noise review follow-up: C_SET and V_ROFF bead
+
+- Reviewer comments on the rail-noise report: k is nV rms (20 Hz–20 kHz) out per nV/√Hz in (unit √Hz), not V/V; numbers unchanged.
+- FB685/FB785 (V_ROFF bead): BLM18PG601SN1D (does not exist) → BLM18AG601SN1D (500 mA, 0.38 Ω max; ~68 mV at 178 mA, absorbed by R_off trim).
+- C_SET on ±15 V POL LDOs (C687/C787 V_ROFF; C763/C773/C783, C963/C973/C983 for U909–U911 per channel): GRM21BR71E475KA73L (4.7 µF/25 V 0805, ~1.5 µF at 15 V) → CL32B106KBJNNNE (Samsung 10 µF/50 V X7R 1210, ~5.5 µF+ assumed effective; Murata GRM31CR71H106KA12L and 1206 10 µF/50 V parts not stocked at DigiKey). The same swap covers all 28 former GRM31CR71H106KA12L positions (LDO bank IN caps + C_SET). Regenerated; xcheck PASS; ERC 0 violations; bom.md table 265 items.
+- ADI LTspice model C_SET sweep (16.2 V in, 15 V out, 20 Hz–20 kHz): LT3045 1.5 µF 0.48 µVrms → 5.5 µF 0.33 µVrms; LT3094 0.72 → 0.36 µVrms.
+- Full plant (gen_noise100, Si1553CDL_N, PADMOS=1, MIS=0.001, DUTY=0.75), realized rail densities: idle 240.3 nV = 128.29 dB0 both; static full scale 241.3 nV = 128.25 dB0 both. VEE15 term at full scale 0.22 → 0.11 nV; C_SET change is below the deck's 0.1 nV resolution.

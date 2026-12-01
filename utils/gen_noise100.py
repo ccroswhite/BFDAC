@@ -24,7 +24,8 @@
 # VPADRAIL: padding-mirror return rail (default -15); Rpad rescaled from 286R so the pad current stays
 #   ~47.5 mA (MOSFET source ~-1.4 V). Item 13 shallow-rail gate.
 # CASMOS: Si1555DL_N (default) or Si1553CDL_N for the cascode / MR / pad MOSFETs
-# Usage: python gen_noise100.py [run]   env: CASMOS VVG VRAIL VOUTDC NPAR RF PADMOS RG5 MIS DUTY EROFF VPADRAIL
+# RAILEN: comma list key=e_n overriding/adding rail noise (keys of EN, plus vcc15 / vee15)
+# Usage: python gen_noise100.py [run]   env: RAILEN TOP CASMOS VVG VRAIL VOUTDC NPAR RF PADMOS RG5 MIS DUTY EROFF VPADRAIL
 import os
 import re
 import sys
@@ -52,14 +53,17 @@ TAG = os.environ.get("TAG", f"100_v{VVG:g}_r{VRAIL:g}" + (f"_p{NPAR}" if NPAR > 
                      + (f"_pad{VPADRAIL:g}" if VPADRAIL != -15 else ""))
 kT4 = 4 * 1.380649e-23 * 318.15          # .temp 45
 # spec'd white noise densities (V/rtHz) -> copier resistors
-EN = {"ref": 55e-9, "vfr": 20e-9, "cb2": 20e-9, "vb1": 20e-9, "ve1": 20e-9, "ff": 15e-9, "vg": 10e-9, "padb": 20e-9,
+EN = {"ref": 10e-9, "vfr": 20e-9, "cb2": 20e-9, "vb1": 20e-9, "ve1": 20e-9, "ff": 15e-9, "vg": 10e-9, "padb": 20e-9,
       "en_p": 1.1e-9 / np.sqrt(NPAR), "en_m": 1.1e-9 / np.sqrt(NPAR)}
 if EROFF:
     EN["roff"] = EROFF
+for kv in filter(None, os.environ.get("RAILEN", "").split(",")):   # override/add rail e_n, e.g. "ff=10e-9,vee15=3e-9"
+    k, v = kv.split("="); EN[k] = float(v)
 RN = {k: v ** 2 / kT4 for k, v in EN.items()}
 IN_AMP = 1.7e-12 * np.sqrt(NPAR)        # A/rtHz, injected via G from a 1k copier resistor
 R_IN = 1e3
 G_IN = IN_AMP / np.sqrt(kT4 * R_IN)
+NSEL = int(os.environ.get("NSEL", 32))   # static code: cells 1..NSEL selected (32 = midcode; off-midcode exposes multiplicative rail coupling)
 I_DC = {"p": 50e-3 + 32 * 0.75e-3, "m": 50e-3 + 32 * 0.75e-3}   # static window ON: 74/74 mA
 I_RF = (VVG - VOUTDC) / RF
 ROFF = {s: (VRAIL - VVG) / (i + I_RF) for s, i in I_DC.items()}
@@ -67,7 +71,7 @@ ROFF = {s: (VRAIL - VVG) / (i + I_RF) for s, i in I_DC.items()}
 src = open(os.path.join(LT, "bfdac_cosim93.cir")).read()
 # --- static stimulus ---
 src = re.sub(r"^Vsel(\d+) sel\1 0 PWL file=.*$",
-             lambda m: f"Vsel{m.group(1)} sel{m.group(1)} 0 DC {1 if int(m.group(1)) <= 32 else 0}", src, flags=re.M)
+             lambda m: f"Vsel{m.group(1)} sel{m.group(1)} 0 DC {1 if int(m.group(1)) <= NSEL else 0}", src, flags=re.M)
 src = re.sub(r"^Vpwa pwa 0 PULSE.*$", "Vpwa pwa 0 DC 1", src, flags=re.M)
 src = re.sub(r"^Vpwb pwb 0 PULSE.*$", "Vpwb pwb 0 DC 1", src, flags=re.M)
 src = re.sub(r"^Vnsch nsch 0 PWL.*$", "Vnsch nsch 0 DC 0", src, flags=re.M)
@@ -85,6 +89,9 @@ noisy("V_fr", "vfr", "1.75", "vfr")
 noisy("Vb1", "vb1", "5.94", "vb1")
 noisy("Ve1", "ve1", "7.2", "ve1")
 noisy("Vpadb", "padb_base", "0", "padb")
+for _k, _nm, _node, _val in (("vcc15", "V_p15r", "vcc15", "15"), ("vee15", "V_n15r", "vee15", "-15")):
+    if _k in EN:   # +-15 V plant rails (replica / Rpad return), only when given via RAILEN
+        noisy(_nm, _node, _val, _k)
 # casb2 p/m share one reference
 src, n = re.subn(r"^Vcb2p casb2_p 0 DC 4.37\nVcb2m casb2_m 0 DC 4.37$",
                  f"Vcb2 cb2_i 0 DC 4.37\nRn_cb2 n_cb2 0 {RN['cb2']:.4g}\nE_cb2p casb2_p cb2_i n_cb2 0 1\nE_cb2m casb2_m cb2_i n_cb2 0 1",
@@ -94,7 +101,8 @@ assert n == 1
 src, n1 = re.subn(r"V=\{3\.3\*V\(sel", "V={(3.3+V(n_ff))*V(sel", src)
 src, n2 = re.subn(r"V=\{3\.3\*\(1-V\(sel", "V={(3.3+V(n_ff))*(1-V(sel", src)
 assert n1 == n2 == 64, (n1, n2)
-src = src.replace("* node: Vb 2.97..4.62 V", f"Rn_ff n_ff 0 {RN['ff']:.4g}\n* node: Vb 2.97..4.62 V")
+src, n = re.subn(r"^(Vcb2 cb2_i 0 DC [0-9.]+)$", lambda m: m.group(1) + chr(10) + f"Rn_ff n_ff 0 {RN['ff']:.4g}" + chr(10) + "E_ffs n_ffs 0 n_ff 0 1" + chr(10) + "R_ffs n_ffs 0 1k", src, count=1, flags=re.M)
+assert n == 1   # was anchored on a "* node: Vb" comment absent from cosim93 -> n_ff floated; a node seen only by B-source expressions is dropped by LTspice, hence the E_ffs terminal
 # --- plant variants ---
 if PADMOS:
     src, n = re.subn(r"^Qpad_(p|m) bus_(plus|minus) padb_base padb_e(p|m) QNPN_THAT_NS$",
@@ -164,7 +172,7 @@ print(f"wrote {cir}: VVG {VVG} V, feed +{VRAIL} V, R_off p/m {ROFF['p']:.0f}/{RO
 
 CELL_GROUPS = ("v(Rt#)", "v(Q#)", "v(QS#a)", "v(QS#b)")   # RTZ-windowed: scaled by DUTY in the report
 
-def breakdown(raw, top=14):
+def breakdown(raw, top=int(os.environ.get("TOP", 14))):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from read_ltraw import read_raw
     names, data = read_raw(raw)
