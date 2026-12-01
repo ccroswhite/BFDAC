@@ -92,3 +92,12 @@ Xilinx/Testbench/proj.hex
 Xilinx/Testbench/cap_*.txt
 Xilinx/Testbench/persona_args*.f
 build/voicing_sim4/
+
+# Simulation capture artifacts (regenerable from the benches)
+Xilinx/Testbench/cap_sil/
+Xilinx/Testbench/cap_tone/
+Xilinx/Testbench/nw_*.txt
+Xilinx/Testbench/fold_probe_*.txt
+Xilinx/Testbench/stereo_probe_*.txt
+Xilinx/Testbench/*.npy
+/hw/kicad/*.rpt
