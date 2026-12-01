@@ -211,7 +211,7 @@ module polyphase_mac_engine #(
                     preg_out     <= dsp_preg + ((dsp_preg_lo + 48'sd4096) >>> 13);
                     preg_rev_out <= rev_en
                         ? dsp_preg_rev + ((dsp_preg_rev_lo + 48'sd4096) >>> 13)
-                        : '0;
+                        : 48'sd0;
                 end
             end
         end else begin : gen_exp_shift
@@ -236,7 +236,7 @@ module polyphase_mac_engine #(
                     preg_out     <= (dsp_preg + rnd_bias_r) >>> exp_r;
                     preg_rev_out <= rev_en
                         ? (dsp_preg_rev + rnd_bias_r) >>> exp_r
-                        : '0;
+                        : 48'sd0;
                 end
             end
         end

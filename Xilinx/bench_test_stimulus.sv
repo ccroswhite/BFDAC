@@ -9,7 +9,8 @@ module bench_test_stimulus (
     output logic signed [47:0] sample_l, sample_r
 );
     (* ASYNC_REG = "TRUE" *) logic req_meta, req_sync;
-    logic [31:0] phase, phase_increment;
+    logic [31:0] phase;
+    (* use_dsp = "no" *) logic [31:0] phase_increment;
     logic signed [15:0] sine_rom [1024];
     logic signed [15:0] sine_q;
     logic signed [47:0] sample_value;

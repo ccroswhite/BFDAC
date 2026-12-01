@@ -68,7 +68,7 @@ module noise_shaper_ef3 #(
     // Stage-E: unclamped raw error of the most recent commit
     logic signed [IW-1:0] e_raw_d;
 
-    logic [4:0] en_pipe;
+    logic [3:0] en_pipe;
 
     // Stage A registers: six dyadic partial products + input snapshot
     logic signed [IW-1:0] pe1_r, pe2_r, pe3_r, pf1_r, pf2_r, pf3_r;
@@ -107,7 +107,7 @@ module noise_shaper_ef3 #(
             y_valid <= 1'b0;
         end else begin
             y_valid <= 1'b0;
-            en_pipe <= {en_pipe[3:0], enable};
+            en_pipe <= {en_pipe[2:0], enable};
 
             // --- Stage A: dyadic partial products --------------------------
             if (enable) begin
@@ -187,5 +187,18 @@ module noise_shaper_ef3 #(
             end
         end
     end
+
+    // synthesis translate_off
+    // Stage-A / Stage-E collision guard: enable at T and corr_valid must never
+    // coincide (Stage E writes patched e1 while Stage A would read the
+    // unpatched error, breaking the DC zero), and enable must not re-trigger
+    // before the Stage-D commit drains the pipeline.
+    always_ff @(posedge clk) if (rst_n) begin
+        assert (!(enable && corr_valid))
+            else $error("noise_shaper_ef3: corr_valid collided with Stage-A enable");
+        assert (!(enable && (|en_pipe)))
+            else $error("noise_shaper_ef3: enable re-triggered before Stage-D commit");
+    end
+    // synthesis translate_on
 
 endmodule
