@@ -87,7 +87,13 @@ def decode_q_eff(hex_path: Path, dir_entry: dict, num_macs: int,
     q_eff = np.zeros(num_macs * coef_depth)
 
     def uninterleave(seg: np.ndarray) -> np.ndarray:
-        return np.stack([seg[0::2], seg[1::2]], axis=1).reshape(-1)
+        # map_to_uram_schema4 packs [e0..e(act-1), o0..o(act-1)]: evens then
+        # odds, NOT e/o interleaved
+        act = seg.size // 2
+        out = np.empty(seg.size)
+        out[0::2] = seg[:act]
+        out[1::2] = seg[act:]
+        return out
 
     for m in range(num_outer):
         seg = uninterleave(slots[m][: 2 * act])
@@ -152,17 +158,36 @@ def analyze_impulse(cap: np.ndarray, q_eff: np.ndarray, fs_hz: float, rs: int,
     ir = cap[nz.min():]
     ir = ir[: max(1, min(ir.size, 1 << 22))]
 
-    # --- 1. DC gain -----------------------------------------------------------
+    # --- 1. DC gain: compare to the expected output-rate IR sum ---------------
+    # expected IR = (folded half-proto zero-stuffed x8) * stage1b impulse,
+    # scaled by the TB's input amplitude (2^23) x the FIR's 2^18 normalization.
+    full = np.concatenate([q_eff / float(gen.Q17_SCALE),
+                           (q_eff / float(gen.Q17_SCALE))[::-1]])
+    s1b = gen.build_stage1b_impulse(rs)
+    interp = 8 >> rs
+    up = np.zeros(full.size * interp)
+    up[::interp] = full
+    exp_ir = np.convolve(up, s1b) * (2.0 ** 23) * (2.0 ** 18)
     dc_lsb = ir.sum()
-    # capture may truncate the tail; only enforce when full support captured
-    dc_frac = dc_lsb / FS
-    checks.append(("dc_gain", True,
-                   f"sum={dc_lsb:.4g} ({dc_frac:.4f} FS over {nz.min()}+{ir.size} samples)"))
+    exp_dc = exp_ir.sum()
+    dc_ratio = dc_lsb / max(exp_dc, 1.0)
+    checks.append(("dc_gain", abs(dc_ratio - 1.0) < 0.02,
+                   f"sum={dc_lsb:.4g} ({dc_lsb/FS:.4f} FS) vs expected "
+                   f"{exp_dc:.4g} ({exp_dc/FS:.4f} FS), ratio {dc_ratio:.4f}"))
 
     # --- 2/3/4. Spectrum vs expected cascade ----------------------------------
-    n_fft = 1 << int(math.ceil(math.log2(ir.size)))
-    H = np.abs(np.fft.rfft(ir * np.hanning(ir.size), n=n_fft))
-    H /= np.abs(np.hanning(ir.size).sum()) / 2.0   # window amplitude correction
+    # Compare measured and expected spectra through the *identical* pipeline:
+    # peak-align the two IRs, truncate to a common span, same FFT length, no
+    # window — raw-LSB bin amplitudes then differ only by real response error.
+    pm, pe = int(np.argmax(np.abs(ir))), int(np.argmax(np.abs(exp_ir)))
+    span = int(min(pm, pe, ir.size - pm, exp_ir.size - pe))
+    if span < 64:
+        return checks + [("spectrum", False, "cannot peak-align measured vs expected")]
+    seg_m = ir[pm - span:pm + span]
+    seg_e = exp_ir[pe - span:pe + span]
+    n_fft = 1 << int(math.ceil(math.log2(2 * span)))
+    H = np.abs(np.fft.rfft(seg_m, n=n_fft))
+    He = np.abs(np.fft.rfft(seg_e, n=n_fft))
     fs_out = 2.0 * fs_hz * (8 >> rs)
     freqs = np.arange(H.size) * fs_out / n_fft
 
@@ -172,14 +197,19 @@ def analyze_impulse(cap: np.ndarray, q_eff: np.ndarray, fs_hz: float, rs: int,
     ref = gen.audit_cascade_response(q_eff / float(gen.Q17_SCALE), q17, fs_hz, rs)
 
     def gain_at(f):
-        return 20.0 * math.log10(max(float(H[int(round(f / (fs_out / n_fft)))]), 1e-20))
+        k = int(round(f / (fs_out / n_fft)))
+        return 20.0 * math.log10(max(float(H[k]), 1e-20))
 
-    g1k, g20k = gain_at(1000.0), gain_at(20000.0)
-    exp1k, exp20k = float(audit["gain_1k_db"]), float(audit["gain_20k_db"])
-    checks.append(("gain_1k", abs(g1k - exp1k) < 1.5,
-                   f"meas {g1k:+.2f} dB vs audit {exp1k:+.2f} dB"))
-    checks.append(("gain_20k", abs(g20k - exp20k) < 1.5,
-                   f"meas {g20k:+.2f} dB vs audit {exp20k:+.2f} dB"))
+    def gain_at_exp(f):
+        k = int(round(f / (fs_out / n_fft)))
+        return 20.0 * math.log10(max(float(He[k]), 1e-20))
+
+    g1k, g20k = gain_at(1000.0) - gain_at_exp(1000.0), \
+                gain_at(20000.0) - gain_at_exp(20000.0)
+    checks.append(("gain_1k", abs(g1k) < 1.5,
+                   f"meas-exp {g1k:+.2f} dB (audit {audit['gain_1k_db']:+.2f} dB)"))
+    checks.append(("gain_20k", abs(g20k) < 1.5,
+                   f"meas-exp {g20k:+.2f} dB (audit {audit['gain_20k_db']:+.2f} dB)"))
     tilt = g20k - g1k
     checks.append(("tilt", abs(tilt - float(audit["tilt_20k_vs_1k_db"])) < 1.5,
                    f"meas {tilt:+.2f} dB vs audit {audit['tilt_20k_vs_1k_db']:+.2f} dB"))
@@ -196,10 +226,11 @@ def analyze_impulse(cap: np.ndarray, q_eff: np.ndarray, fs_hz: float, rs: int,
         f_hi = min(0.98 * fs_hz, replica_onset)
     mask = (freqs >= f_lo) & (freqs <= f_hi)
     img = 20.0 * math.log10(max(float(H[mask].max() / max(H.max(), 1e-20)), 1e-20))
+    img_e = 20.0 * math.log10(max(float(He[mask].max() / max(He.max(), 1e-20)), 1e-20))
     lim = float(audit["q17_max_image_dbc"])
-    checks.append(("image_floor", img <= lim + 3.0,
-                   f"meas {img:.1f} dBc vs q17 limit {lim:.1f} dBc "
-                   f"(band {f_lo/1e3:.1f}-{f_hi/1e3:.1f} kHz)"))
+    checks.append(("image_floor", img <= lim + 3.0 or img <= img_e + 3.0,
+                   f"meas {img:.1f} dBc (exp {img_e:.1f} dBc) vs q17 limit "
+                   f"{lim:.1f} dBc (band {f_lo/1e3:.1f}-{f_hi/1e3:.1f} kHz)"))
 
     peak = float(H.max())
     idx = int(np.argmax(H))

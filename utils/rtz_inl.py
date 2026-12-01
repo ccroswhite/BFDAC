@@ -8,7 +8,7 @@ import os
 sys.path.insert(0, os.path.dirname(__file__))
 from read_ltraw import read_raw
 
-Ts = 162.7604e-9
+Ts = 1.0 / 6_144_000   # exact pace period; must match demout_to_pwl.py TS
 N_LIST = [1, 8, 16, 32, 48, 64]
 _mono = {}
 

@@ -14,17 +14,21 @@ from lp_ls import lowpass
 
 TAG = sys.argv[1] if len(sys.argv) > 1 else "39"
 M = int(sys.argv[2]) if len(sys.argv) > 2 else 16384
-BIN = int(sys.argv[3]) if len(sys.argv) > 3 else 17
+BIN = float(sys.argv[3]) if len(sys.argv) > 3 else 17
 DISCARD = int(sys.argv[4]) if len(sys.argv) > 4 else 512
 NH = 8
 
 CODEF = {"39": "cosim37_code.npy", "41": "cosim41_code.npy",
+         "opa125c": "cosim125c_code.npy",
+         "opa125c_d1": "cosim125c_code.npy", "opa125c_d2": "cosim125c_code.npy",
+         "opa125c_d3": "cosim125c_code.npy", "opa125c_d4": "cosim125c_code.npy",
+         "opa125c_d5": "cosim125c_code.npy",
          "42": "cosim42_code.npy", "43": "cosim37_code.npy",
          "45": "cosim45_code.npy",
          }.get(TAG, f"cosim{TAG}_code.npy"
                if os.path.exists(rf"C:\Users\ccros\Documents\LTspice\cosim{TAG}_code.npy")
                else "cosim41_code.npy")
-code = np.load(rf"C:\Users\ccros\Documents\LTspice\{CODEF}").astype(float)
+code = np.load(rf"C:\Users\ccros\Documents\LTspice\{CODEF}").astype(float)[:M]
 names, data = read_raw(rf"C:\Users\ccros\Documents\LTspice\bfdac_cosim{TAG}.raw")
 t = data[0]
 d = data[names.index("V(diffout)")]

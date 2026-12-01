@@ -1,5 +1,5 @@
 {
- "source_deck": "C:\\Users\\ccros\\Documents\\LTspice\\bfdac_cosim112.cir",
+ "source_deck": "C:\\Users\\ccros\\Documents\\LTspice\\bfdac_cosim112_pi.cir",
  "params": {
   "Ts": "162.7604n",
   "tc": "{Ts/8}",
@@ -326,64 +326,10 @@
      "value": "15n"
     },
     {
-     "name": "C_col_m",
-     "type": "C",
-     "nodes": [
-      "cas_m",
-      "0"
-     ],
-     "value": "15n"
-    },
-    {
-     "name": "L_iso_p",
-     "type": "L",
-     "nodes": [
-      "cas_p",
-      "col_p"
-     ],
-     "value": "680n"
-    },
-    {
-     "name": "L_iso_m",
-     "type": "L",
-     "nodes": [
-      "cas_m",
-      "col_m"
-     ],
-     "value": "680n"
-    },
-    {
-     "name": "R_damp_p",
-     "type": "R",
-     "nodes": [
-      "cas_p",
-      "col_p"
-     ],
-     "value": "27"
-    },
-    {
-     "name": "R_damp_m",
-     "type": "R",
-     "nodes": [
-      "cas_m",
-      "col_m"
-     ],
-     "value": "27"
-    },
-    {
      "name": "C_col2_p",
      "type": "C",
      "nodes": [
       "col_p",
-      "0"
-     ],
-     "value": "2.2n"
-    },
-    {
-     "name": "C_col2_m",
-     "type": "C",
-     "nodes": [
-      "col_m",
       "0"
      ],
      "value": "2.2n"
@@ -398,15 +344,6 @@
      "value": "1n"
     },
     {
-     "name": "C_snub_m",
-     "type": "C",
-     "nodes": [
-      "col_m",
-      "csnb_m"
-     ],
-     "value": "1n"
-    },
-    {
      "name": "R_snub_p",
      "type": "R",
      "nodes": [
@@ -416,6 +353,51 @@
      "value": "15"
     },
     {
+     "name": "L_iso_p",
+     "type": "L",
+     "nodes": [
+      "cas_p",
+      "col_p"
+     ],
+     "value": "680n"
+    },
+    {
+     "name": "R_damp_p",
+     "type": "R",
+     "nodes": [
+      "cas_p",
+      "col_p"
+     ],
+     "value": "27"
+    },
+    {
+     "name": "C_col_m",
+     "type": "C",
+     "nodes": [
+      "cas_m",
+      "0"
+     ],
+     "value": "15n"
+    },
+    {
+     "name": "C_col2_m",
+     "type": "C",
+     "nodes": [
+      "col_m",
+      "0"
+     ],
+     "value": "2.2n"
+    },
+    {
+     "name": "C_snub_m",
+     "type": "C",
+     "nodes": [
+      "col_m",
+      "csnb_m"
+     ],
+     "value": "1n"
+    },
+    {
      "name": "R_snub_m",
      "type": "R",
      "nodes": [
@@ -423,6 +405,24 @@
       "0"
      ],
      "value": "15"
+    },
+    {
+     "name": "L_iso_m",
+     "type": "L",
+     "nodes": [
+      "cas_m",
+      "col_m"
+     ],
+     "value": "680n"
+    },
+    {
+     "name": "R_damp_m",
+     "type": "R",
+     "nodes": [
+      "cas_m",
+      "col_m"
+     ],
+     "value": "27"
     },
     {
      "name": "R_off_p",
