@@ -28,6 +28,7 @@ module tb_noise_waterfall;
     localparam int K_CYC     = 11;     // sine cycles over N_IN inputs
     localparam real PI       = 3.14159265358979;
     localparam real DRIVE    = 1.0e-3; // -60 dBFS (EIAJ DNR tone); 0 = silence
+    real       drive = DRIVE;          // +DRIVE=<x> runtime override
 
     logic dsp_clk = 0, cell_clk = 0, sys_rst_n = 0;
     logic [23:0] audio_l = 0, audio_r = 0;
@@ -139,12 +140,13 @@ module tb_noise_waterfall;
         if ($test$plusargs("SILENCE"))
             x = 0.0;
         else
-            x = DRIVE * $sin(2.0 * PI * K_CYC * n / N_IN);
+            x = drive * $sin(2.0 * PI * K_CYC * n / N_IN);
         return 24'(int'(x * 8388607.0));
     endfunction
 
     initial begin
         N_CAP = $test$plusargs("SHORT") ? 8192 : N_CAP_DEF; // +SHORT: smoke runs
+        void'($value$plusargs("DRIVE=%f", drive));         // +DRIVE=<x> e.g. 0.891 for -1 dBFS
         sys_rst_n = 0;
         repeat (32) @(posedge dsp_clk);
         @(negedge dsp_clk); sys_rst_n = 1;

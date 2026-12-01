@@ -56,7 +56,6 @@ if ($rc -eq 0) {
     # loader.bat %* mangles '=' inside -testplusarg values on Windows; the -f
     # options file reaches xsim.exe untouched.
     $argsfile = "$dir\persona_args.f"
-    @(
     $a = @(
         "${tb}_snap", '-runall',
         '-testplusarg', "IMAGE=$Image",

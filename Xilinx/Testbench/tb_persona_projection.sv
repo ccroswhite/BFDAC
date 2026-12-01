@@ -407,6 +407,42 @@ module tb_persona_projection;
         end
     endtask
 
+    // ---- Debug taps (mirror the stereo probe) ---------------------------------
+    int s1a_fd;
+    initial s1a_fd = $fopen("cap_0000_s1a.txt", "w");
+    int na = 0;
+    always_ff @(posedge dsp_clk)
+        if (u_stereo_fir.s1a_valid_l) begin
+            $fwrite(s1a_fd, "%0d %0d\n", na, u_stereo_fir.s1a_out_l);
+            na <= na + 1;
+        end
+
+    int mac_fd;
+    initial mac_fd = $fopen("cap_0000_mac.txt", "w");
+    int nsnap = 0;
+    always_ff @(posedge dsp_clk)
+        if (u_stereo_fir.u_l_fir.snap_en_reg) begin
+            $fwrite(mac_fd, "%0d %0d %0d %0d %0d %0d %0d %0d %0d\n", nsnap,
+                    u_stereo_fir.u_l_fir.mac_preg[0], u_stereo_fir.u_l_fir.mac_preg[1],
+                    u_stereo_fir.u_l_fir.mac_preg[2], u_stereo_fir.u_l_fir.mac_preg[3],
+                    u_stereo_fir.u_l_fir.mac_preg_rev[0], u_stereo_fir.u_l_fir.mac_preg_rev[1],
+                    u_stereo_fir.u_l_fir.mac_preg_rev[2], u_stereo_fir.u_l_fir.mac_preg_rev[3]);
+            nsnap <= nsnap + 1;
+        end
+
+    int win_fd;
+    initial win_fd = $fopen("cap_0000_win.txt", "w");
+    int nwr = 0;
+    always_ff @(posedge dsp_clk)
+        if (u_stereo_fir.u_l_fir.we_s3[0] && !u_stereo_fir.u_l_fir.clr_s3[0]) begin
+            $fwrite(win_fd, "%0d hp=%0d b3=%0d br1=%0d br2=%0d br3=%0d\n", nwr,
+                    u_stereo_fir.u_l_fir.hp, u_stereo_fir.u_l_fir.boundary_reg[3],
+                    u_stereo_fir.u_l_fir.boundary_rev_reg[1],
+                    u_stereo_fir.u_l_fir.boundary_rev_reg[2],
+                    u_stereo_fir.u_l_fir.boundary_rev_reg[3]);
+            nwr <= nwr + 1;
+        end
+
     int errors = 0;
     task automatic run_stimulus;
         int step = SAMP_TONE_TAB / tone_cycle;
