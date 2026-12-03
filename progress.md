@@ -7067,3 +7067,23 @@ Ciss/Coss/Crss 38/14/6 pF, Rg 7.2 R, Vto 1.0 V assumed - datasheet gives only 0.
 - C_SET on ±15 V POL LDOs (C687/C787 V_ROFF; C763/C773/C783, C963/C973/C983 for U909–U911 per channel): GRM21BR71E475KA73L (4.7 µF/25 V 0805, ~1.5 µF at 15 V) → CL32B106KBJNNNE (Samsung 10 µF/50 V X7R 1210, ~5.5 µF+ assumed effective; Murata GRM31CR71H106KA12L and 1206 10 µF/50 V parts not stocked at DigiKey). The same swap covers all 28 former GRM31CR71H106KA12L positions (LDO bank IN caps + C_SET). Regenerated; xcheck PASS; ERC 0 violations; bom.md table 265 items.
 - ADI LTspice model C_SET sweep (16.2 V in, 15 V out, 20 Hz–20 kHz): LT3045 1.5 µF 0.48 µVrms → 5.5 µF 0.33 µVrms; LT3094 0.72 → 0.36 µVrms.
 - Full plant (gen_noise100, Si1553CDL_N, PADMOS=1, MIS=0.001, DUTY=0.75), realized rail densities: idle 240.3 nV = 128.29 dB0 both; static full scale 241.3 nV = 128.25 dB0 both. VEE15 term at full scale 0.22 → 0.11 nV; C_SET change is below the deck's 0.1 nV resolution.
+
+## R131b (2026-12-02): predistortion re-identified on the current circuit - D1 passes
+- Finding: R131 THD runs with the September (125-plant) LUT/kernel mostly measured
+  DPD-plant mismatch, not the analog stage. Static bow on the Si1553CDL plant is
+  0.0617 ppm/cell^2 vs 0.0519 in the September table (~20% larger); the residual
+  predicts HD2 ~-102 dBc, matching the misleading -100..-106 dBc readings.
+- Fix: re-identified the static LUT on the current plant (4 independent chop runs
+  54lut{,2,3,4}_t45p131, seeds 44-47; per-chop rms dev 0.55 ppm) -> cosim131lut_inl.npy.
+  Memory kernel 125c3jw3 NOT re-identified (still September's).
+- Gate 131g (-1 dBFS, bin 11 = 1.03 kHz, M 65536, stream as gate 126/130) scored on
+  the first 35631 periods (54% of record; sensing floor -134.2 dBc; run stopped early
+  with user approval - remaining data adds only ~1.3 dB floor):
+  HD2 -124.7, HD3 -127.4, HD4 -132.3, HD5 -159.7, HD6 -123.8, HD7 -149.5, HD8 -131.4 dBc
+  -> all PASS D1 (-115 dBc) by >= 8.8 dB; slimmest margin HD6.
+  (Old plant gate 126: HD2 -128.5 HD3 -135.1.)
+- Process note: two overlapping drivers launched duplicate copies of gate 131g
+  (PIDs 12600/19464); duplicate 19464 killed after data-integrity check, survivor
+  12600 later killed after partial-record score sufficed. All PIDs in logs/r131_pids.txt.
+- Caveats: partial record; behavioral op-amp model (TI OPA161x+d5 anchor still pending);
+  isothermal .temp 45. No bench validation.

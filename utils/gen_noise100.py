@@ -25,7 +25,7 @@
 #   ~47.5 mA (MOSFET source ~-1.4 V). Item 13 shallow-rail gate.
 # CASMOS: Si1555DL_N (default) or Si1553CDL_N for the cascode / MR / pad MOSFETs
 # RAILEN: comma list key=e_n overriding/adding rail noise (keys of EN, plus vcc15 / vee15)
-# Usage: python gen_noise100.py [run]   env: RAILEN TOP CASMOS VVG VRAIL VOUTDC NPAR RF PADMOS RG5 MIS DUTY EROFF VPADRAIL
+# Usage: python gen_noise100.py [run|parse]   env: RAILEN TOP CASMOS VVG VRAIL VOUTDC NPAR RF PADMOS RG5 MIS DUTY EROFF VPADRAIL
 import os
 import re
 import sys
@@ -190,11 +190,12 @@ def breakdown(raw, top=int(os.environ.get("TOP", 14))):
         print(f"   {v*1e9:7.1f} nV  {k}" + ("  [x sqrt(DUTY)]" if k in CELL_GROUPS else ""))
     return np.sqrt(cell), np.sqrt(rest)
 
-if len(sys.argv) > 1 and sys.argv[1] == "run":
-    try:
-        subprocess.run([LTEXE, "-b", cir], timeout=int(os.environ.get("TIMEOUT", 1800)))
-    except subprocess.TimeoutExpired:
-        print("TIMEOUT - killed"); sys.exit(1)
+if len(sys.argv) > 1 and sys.argv[1] in ("run", "parse"):   # parse: read a run launched elsewhere
+    if sys.argv[1] == "run":
+        try:
+            subprocess.run([LTEXE, "-b", cir], timeout=int(os.environ.get("TIMEOUT", 1800)))
+        except subprocess.TimeoutExpired:
+            print("TIMEOUT - killed"); sys.exit(1)
     log = open(os.path.join(LT, f"bfdac_cosim{TAG}.log"), errors="replace").read()
     m = re.search(r"vn_out: INTEG\(V\(onoise\)\)=(\S+)", log)
     if not m:
