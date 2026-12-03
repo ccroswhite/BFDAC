@@ -12,7 +12,14 @@
 #   cosim<TAG>_code.npy     code vector (rtz_fft39.py ideal-popcount reference)
 #   bfdac_cosim<TAG>.cir    deck cloned from -base, pwl dir + .tran end patched
 #
-# Usage: python utils/demout_to_pwl.py <TAG> [-base 125c] [-pref nw_tone_] [-m N] [-tb dir]
+# Usage: python utils/demout_to_pwl.py <TAG> [-base 125c] [-pref nw_tone_] [-m N] [-tb dir] [-rest] [-ts Hz]
+#   -ts <Hz> : pace rate — 6144000 (48k family, default) or 5644800 (44.1k
+#              family). Retimes every PWL + the deck .param Ts patch; the dem
+#              stream itself is rate-agnostic (RTZ_VRES_SWEEP §0).
+#   -rest : split-midscale RTZ rest (RTL reg 0x22[1], OPA161X_COSIM_FINDING §6).
+#           Emits pwce/pwco (+ skewed pwceb/pwcob) OFF-window gates — cell n
+#           rests on bus_p during frames where parity matches — and patches
+#           the deck's Bq/Bqb expressions.
 import numpy as np
 import os
 import re
@@ -28,11 +35,14 @@ TAG = args[0]
 BASE = "125c"
 PREF = "nw_"
 MLIM = 0
+REST = False
 for i, a in enumerate(args):
     if a == "-base":   BASE = args[i + 1]
     if a == "-pref":   PREF = args[i + 1]
     if a == "-m":      MLIM = int(args[i + 1])
     if a == "-tb":     TB = args[i + 1]
+    if a == "-rest":   REST = True
+    if a == "-ts":     TS = 1.0 / float(args[i + 1])
 
 dem = np.loadtxt(os.path.join(TB, f"{PREF}demout.txt"),
                  converters={0: lambda s: int(s, 16)}, dtype=np.uint64)
@@ -96,13 +106,46 @@ def emit_gate(fname, td):
 emit_gate('pwa.txt', 0.0)
 emit_gate('pwb.txt', 1e-9)
 
+# Split-midscale rest gates (complement of the ON gate, ANDed with frame
+# parity). RTL detail: the IOB register delays the gate one cell_clk, so the
+# output OFF window is phases 0,1 and rest_par toggles mid-window — phase 0
+# carries mask(P), phase 1 mask(P'). Deck mapping: div7 of frame i carries
+# lvl(i), div0 of frame i+1 carries lvl(i+1) (a 0.2 ns flip at the period
+# boundary, same edge shape as the sel PWLs). pwce drives cells whose rest
+# bit = i&1 (odd deck index n, bit b=n-1 even); pwco the complement class.
+# *_b variants carry the pwb skew for the Qb switch.
+def emit_offgate(fname, td, active_odd):
+    tc, tedge, twid = TS/8, 3e-9, 6*TS/8
+    lvl = lambda i: (i & 1) if active_odd else (1 - (i & 1))
+    L = ['0 0', f'0.0001n {lvl(0)}']   # OP preamble: rest OFF (control bias)
+    prev = lvl(0)
+    for i in range(M):
+        b = i*TS + td
+        for t, v in ((b+tc, prev), (b+tc+tedge, 0),
+                     (b+tc+tedge+twid, 0), (b+tc+2*tedge+twid, lvl(i))):
+            if v != prev:
+                L.append(f'{t*1e9:.4f}n {v}')
+                prev = v
+        nxt = lvl(i + 1)
+        if nxt != prev:
+            L.append(f'{(b+TS)*1e9:.4f}n {prev}')
+            L.append(f'{(b+TS+0.2e-9)*1e9:.4f}n {nxt}')
+            prev = nxt
+    with open(os.path.join(PWL, fname), 'w') as f:
+        f.write('\n'.join(L) + '\n')
+if REST:
+    emit_offgate('pwce.txt',  0.0,  True)
+    emit_offgate('pwco.txt',  0.0,  False)
+    emit_offgate('pwceb.txt', 1e-9, True)
+    emit_offgate('pwcob.txt', 1e-9, False)
+
 np.save(os.path.join(LT, f"cosim{TAG}_code.npy"), cmd)
 
 src = open(os.path.join(LT, f"bfdac_cosim{BASE}.cir")).read()
 src = src.replace(f"pwl{BASE}", f"pwl{TAG}")
 # Deck Ts must equal script TS exactly: the sel PWLs transition at i*TS and
 # the deck's RTZ gate (pwa/pwb, PULSE at t0=tc=Ts/8) walks the same grid.
-src, np_ = re.subn(r"(\.param\s+Ts=)\S+", r"\g<1>{1/6.144e6}",
+src, np_ = re.subn(r"(\.param\s+Ts=)\S+", f"\\g<1>{{1/{round(1.0 / TS)}}}",
                    src, count=1, flags=re.M)
 assert np_ == 1, ".param Ts= not found in base deck"
 # Consume the WHOLE .tran line: if the base deck ever gains a maxstep or
@@ -118,6 +161,11 @@ assert m, ".tran line not found"
 src = re.sub(r"^\.tran \S+ \S+ \S+.*$",
              f".tran 2n {tend*1e6:.6f}u 0 {TS/512*1e9:.9f}n",
              src, count=1, flags=re.M)
+# The input-pair mechanism lives at the summing junction (col_*): the error
+# the OFF-window encoding drives is (commanded step - achieved feedback),
+# which the bandwidth-limited diffout CANNOT show. Save col_p/col_m.
+src = re.sub(r"^\.save .*$", ".save V(diffout) V(col_p) V(col_m) V(nsch)",
+             src, count=1, flags=re.M)
 # -140 dB-grade solver tolerances (reltol 1e-6, abstol 1e-13, vntol 1e-9).
 # numdgt=15 writes .raw traces as float64 — the default float32 mantissa
 # quantizes each timepoint at ~2^-24 of full scale, which sits right on top
@@ -127,6 +175,33 @@ src = re.sub(r"^\.options .*$",
              ".options gmin=1e-10 abstol=1e-13 solver=alt vntol=1e-9 "
              "reltol=1e-6 trtol=1 plotwinsize=0 numdgt=15",
              src, count=1, flags=re.M)
+
+if REST:
+    # OFF-window rest gate sources, next to Vpwa/Vpwb. Deck cell n is bit
+    # b=n-1 of the sel word: odd n -> pwce class, even n -> pwco class.
+    ins = (f'VpwcE pwc_e 0 PWL file="{LT}\\pwl{TAG}\\pwce.txt"\n'
+           f'RpwcE pwc_e 0 1Meg\n'
+           f'VpwcO pwc_o 0 PWL file="{LT}\\pwl{TAG}\\pwco.txt"\n'
+           f'RpwcO pwc_o 0 1Meg\n'
+           f'VpwcEB pwc_eb 0 PWL file="{LT}\\pwl{TAG}\\pwceb.txt"\n'
+           f'RpwcEB pwc_eb 0 1Meg\n'
+           f'VpwcOB pwc_ob 0 PWL file="{LT}\\pwl{TAG}\\pwcob.txt"\n'
+           f'RpwcOB pwc_ob 0 1Meg\n')
+    anchor = "R_pwb pwb 0 1Meg\n"
+    assert src.count(anchor) == 1, "pwb pulldown anchor not found"
+    src = src.replace(anchor, anchor + ins)
+    for n in range(1, NCELL + 1):
+        g  = "pwc_e"  if (n - 1) % 2 == 0 else "pwc_o"
+        gb = "pwc_eb" if (n - 1) % 2 == 0 else "pwc_ob"
+        old_q  = f"V={{3.3*V(sel{n})*V(pwa)}}"
+        new_q  = f"V={{3.3*(V(sel{n})*V(pwa)+V({g}))}}"
+        old_qb = f"V={{3.3*(1-V(sel{n})*V(pwb))}}"
+        new_qb = f"V={{3.3*(1-V(sel{n})*V(pwb)-V({gb}))}}"
+        assert src.count(old_q) == 1,  f"Bq{n} form not found"
+        assert src.count(old_qb) == 1, f"Bqb{n} form not found"
+        src = src.replace(old_q, new_q).replace(old_qb, new_qb)
+    print(f"cosim{TAG}: split-midscale rest patch applied (128 B-expr, 4 gates)")
+
 with open(os.path.join(LT, f"bfdac_cosim{TAG}.cir"), "w") as f:
     f.write(src)
 print(f"cosim{TAG}: deck from {BASE}, {M} periods ({tend*1e3:.3f} ms), pwl{TAG}/ written")
