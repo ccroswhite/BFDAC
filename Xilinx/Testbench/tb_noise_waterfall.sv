@@ -55,6 +55,7 @@ module tb_noise_waterfall;
         .voicing_en(1'b0), .voicing_k2('0), .voicing_k3('0),
         .cell_test_cfg('0), .cell_test_req(2'd0), .cell_test_safe(1'b0),
         .cell_test_dc_hold(1'b0),
+        .rtz_rest_en        (1'b1),
         .bench_cmd(11'd0),
         .dpd_enable(1'b0), .dpd_cal_addr(), .dpd_cal_data('0),
         .sample_768k_tick(sample_768k_tick),
@@ -107,19 +108,21 @@ module tb_noise_waterfall;
     end
 
     // ---------------- P6: per-frame cascode popcount (cell_clk) ------------
-    // Sum countones(cascode_l) over a whole pace_div frame. cascode_iob is
-    // registered, so the driven window appears one div late (observed div
-    // 2..7); counting ALL 8 divs is alignment-proof since off-cycles add 0.
-    // Written on the div==0 boundary; divide by 6 to get cells-on.
+    // Sum countones(cascode_l) over the ON window only: cascode_iob is
+    // registered, so the driven window appears at output divs 2..7 and the
+    // off window lands on divs 0,1 — which now carry the 32/32 rest mask,
+    // not zeros (rtz_rest_en). Counting divs 2-7 keeps pop = 6*cells-on
+    // under both rest modes. Written on the div==0 boundary.
     int f_pop, frame_pops = 0;
     initial f_pop = $fopen("nw_pop.txt", "w");
 
     always @(posedge cell_clk) begin
         if (n_pace > N_SKIP) begin
-            frame_pops <= frame_pops + $countones(cascode_l);
             if (u_dut.pace_div == 3'd0) begin
-                $fwrite(f_pop, "%0d\n", frame_pops + $countones(cascode_l));
+                $fwrite(f_pop, "%0d\n", frame_pops);
                 frame_pops <= 0;
+            end else if (u_dut.pace_div >= 3'd2) begin
+                frame_pops <= frame_pops + $countones(cascode_l);
             end
         end
     end
@@ -139,6 +142,13 @@ module tb_noise_waterfall;
         real x;
         if ($test$plusargs("SILENCE"))
             x = 0.0;
+        else if ($test$plusargs("RAMP"))
+            // +RAMP: repeated sawtooth clamped inside FS (a 24-bit sample
+            // WRAPS past +/-1.0, injecting the opposite extreme).  Every
+            // 64-sample cycle sweeps the code range, so the captured
+            // window covers all codes wherever pipeline latency puts it —
+            // the npy code trace, not the input, keys the measurement.
+            x = -0.999 + 1.998 * ((n % 64 + 64) % 64) / 64.0;
         else
             x = drive * $sin(2.0 * PI * K_CYC * n / N_IN);
         return 24'(int'(x * 8388607.0));
@@ -147,6 +157,7 @@ module tb_noise_waterfall;
     initial begin
         N_CAP = $test$plusargs("SHORT") ? 8192 : N_CAP_DEF; // +SHORT: smoke runs
         void'($value$plusargs("DRIVE=%f", drive));         // +DRIVE=<x> e.g. 0.891 for -1 dBFS
+        void'($value$plusargs("VOLUME=%h", sys_volume));   // +VOLUME=<hex> e.g. 0x3FFFFF (~64.0, 22-bit field) -> sweep 0..64
         sys_rst_n = 0;
         repeat (32) @(posedge dsp_clk);
         @(negedge dsp_clk); sys_rst_n = 1;
@@ -163,11 +174,11 @@ module tb_noise_waterfall;
         repeat (8) @(posedge dsp_clk);
 
         for (smp = -N_WARM; smp < 0; smp++)
-            send_sample(sine_val((smp + N_IN) % N_IN));
+            send_sample(sine_val($test$plusargs("RAMP") ? smp : (smp + N_IN) % N_IN));
 
         smp = 0;
         while (n_pace < N_SKIP + N_CAP) begin
-            send_sample(sine_val(smp % N_IN));
+            send_sample(sine_val($test$plusargs("RAMP") ? smp : smp % N_IN));
             smp++;
             if (smp > 3 * N_IN + 40) begin
                 $display("ERROR: capture did not complete (pace=%0d)", n_pace);

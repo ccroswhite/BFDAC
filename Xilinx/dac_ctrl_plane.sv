@@ -98,6 +98,7 @@ module dac_ctrl_plane (
     output logic [1:0]      cell_test_req,
     input  logic [1:0]      cell_test_ack,
     output logic            cell_test_dc_hold,   // reg 0x22[0]: static-DC RTZ hold
+    output logic            rtz_rest_en,         // reg 0x22[1]: split-midscale RTZ rest
     input  logic            bench_busy,
     input  logic [31:0]    bench_status,
     output logic          bench_available,
@@ -627,7 +628,7 @@ module dac_ctrl_plane (
                     wr_rej_reason = `SPI_ERR_TEST_UNSAFE;
                 end
             end
-            `SPI_W_CELL_TEST_MODE: if (ctrl_bus_data[23:1] != 0) begin
+            `SPI_W_CELL_TEST_MODE: if (ctrl_bus_data[23:2] != 0) begin
                 wr_rejected   = 1'b1;
                 wr_rej_reason = `SPI_ERR_TEST_FORMAT;
             end
@@ -883,6 +884,8 @@ module dac_ctrl_plane (
             cell_test_cfg     <= '0;
             cell_test_req     <= '0;
             cell_test_dc_hold <= 1'b0;
+            rtz_rest_en       <= 1'b1;   // split-midscale rest is the shipped
+                                        // mode; bench writes 0x22[1]=0 to A/B
             cal_ptr_wrapped   <= 1'b0;
             // Voicing: fail-safe = bypass preset 0, no commit pending
             voicing_sh_en        <= 1'b0;
@@ -1093,8 +1096,10 @@ module dac_ctrl_plane (
                             flash_buf_raddr <= ctrl_bus_data[15:8];
                         end
                         `SPI_W_DPD_EN: if (!wr_rejected) dpd_enable <= ctrl_bus_data[0]; // Step 4D.1
-                        `SPI_W_CELL_TEST_MODE: if (!wr_rejected)
+                        `SPI_W_CELL_TEST_MODE: if (!wr_rejected) begin
                             cell_test_dc_hold <= ctrl_bus_data[0];
+                            rtz_rest_en       <= ctrl_bus_data[1];
+                        end
                         `SPI_W_FILTER_SELECT_ID: if (!wr_rejected) begin // [15:0]=directory filter_id, bypasses
                                      // the toggle list ("any filter at any time", TODO-23).
                                      // filter_cur_index is left untouched; 0x17 readback

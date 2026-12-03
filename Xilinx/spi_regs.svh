@@ -122,6 +122,13 @@
                                       //   during CELL_TEST (static-DC midscale,
                                       //   noise-isolation step A3); inert unless
                                       //   a cell test is active. AP-only.
+                                      //   [1]=rtz_rest_en: split-midscale RTZ
+                                      //   rest — the off window drives a
+                                      //   32/32 alternating mask instead of
+                                      //   all-to-bus_m (OPA161X_COSIM_FINDING
+                                      //   §6). Reset = 1 (shipped mode);
+                                      //   write 0 for legacy dump-rest A/B.
+                                      //   AP-only.
                                       //   [2]=echo_mismatch.  XMOS masked to {0,2}
                                       //   (its own domain); AP clears all.
                                       //   (stream-gate contract 2026-11-21)

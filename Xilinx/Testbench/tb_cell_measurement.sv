@@ -57,6 +57,7 @@ module tb_cell_measurement;
         .boot_crc_fail(1'b0), .boot_axi_fail(1'b0), .flash_cmd_err(1'b0),
         .stream_source_valid(unmute), .cell_test_cfg(cfg), .cell_test_req(req), .cell_test_ack(ack),
         .cell_test_dc_hold(dc_hold),
+        .rtz_rest_en        (1'b1),
         .bench_busy(manual_busy), .bench_available(manual_available), .bench_status(manual_status),
         // formerly tri0/tri1 defaults — now explicit (tri ports removed)
         .cal_write_reject_toggle(1'b0), .calibration_valid(1'b1),
@@ -90,6 +91,7 @@ module tb_cell_measurement;
         .boot_envelope_gain(16'd0), .dpd_enable(1'b0), .dpd_cal_data('0),
         .cell_test_cfg(cfg), .cell_test_req(req), .cell_test_ack(ack), .cell_test_safe(safe),
         .cell_test_dc_hold(dc_hold),
+        .rtz_rest_en        (1'b1),
         .bench_cmd(manual_cmd), .bench_req(manual_req), .bench_ack(manual_ack), .bench_ready(manual_ready),
         .cascode_l(out_l), .cascode_r(out_r)
     );

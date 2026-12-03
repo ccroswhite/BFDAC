@@ -78,6 +78,8 @@ module dac_dsp_core #(
     input  logic            cell_test_dc_hold,   // reg 0x22[0]: hold RTZ gate open
                                                 // during cell test (static-DC
                                                 // noise-isolation step A3)
+    input  logic            rtz_rest_en,        // reg 0x22[1]: split-midscale RTZ
+                                                // rest (32/32 off-window mask)
     input  tri0             bench_req,
     input  logic [10:0]     bench_cmd,
     output logic            bench_ack,
@@ -768,18 +770,43 @@ module dac_dsp_core #(
     // honored after the multi-million-cycle cell-test mute, so 2-FF is ample.
     (* ASYNC_REG = "TRUE" *) logic [1:0] dc_hold_sync;
     (* ASYNC_REG = "TRUE" *) logic [1:0] test_active_sync;
+    (* ASYNC_REG = "TRUE" *) logic [1:0] rest_en_sync;
     logic        rtz_gate_eff;
 
     always_ff @(posedge cell_clk) begin
         if (!cell_rst_n) begin
             dc_hold_sync     <= '0;
             test_active_sync <= '0;
+            rest_en_sync     <= '0;
         end else begin
             dc_hold_sync     <= {dc_hold_sync[0], cell_test_dc_hold};
             test_active_sync <= {test_active_sync[0], cell_test_active};
+            rest_en_sync     <= {rest_en_sync[0], rtz_rest_en};
         end
     end
     assign rtz_gate_eff = rtz_gate || (dc_hold_sync[1] && test_active_sync[1]);
+
+    // Split-midscale RTZ rest (OPA161X_COSIM_FINDING §6, reg 0x22[1]): the
+    // RTZ-off window drives a 32/32 alternating mask instead of dumping all
+    // cells to bus_m. Differential off-state = 0 (was -64 cells common-mode),
+    // per-bus step |k-32| (was k: 58->26 at FS, ~0 at idle), t=0 bias
+    // symmetric. The IOB register delays the gate one cell_clk, so the off
+    // window lands on output phases 0,1 and rest_par toggles mid-window —
+    // phase 0 carries mask(P), phase 1 mask(P'): every cell gets exactly
+    // ONE rest-plus phase per frame, so the even/odd edge-exposure gain
+    // offset cancels per-frame; the residual +- (tau_off-tau_on)/(6Tc)
+    // group term is dpd-absorbable.
+    logic        rest_par;
+    logic [63:0] rest_mask;
+
+    always_ff @(posedge cell_clk) begin
+        if (!cell_rst_n)
+            rest_par <= 1'b0;
+        else if (pace_div == 3'd7)
+            rest_par <= ~rest_par;
+    end
+    assign rest_mask = rest_par ? 64'h5555_5555_5555_5555
+                                : 64'hAAAA_AAAA_AAAA_AAAA;
 
     (* IOB = "TRUE" *) logic [63:0] cascode_iob_l;
     (* IOB = "TRUE" *) logic [63:0] cascode_iob_r;
@@ -789,12 +816,30 @@ module dac_dsp_core #(
             cascode_iob_l <= '0;
             cascode_iob_r <= '0;
         end else begin
-            cascode_iob_l <= (rtz_gate_eff && cell_alive) ? cell_cap_l : 64'd0;
-            cascode_iob_r <= (rtz_gate_eff && cell_alive) ? cell_cap_r : 64'd0;
+            cascode_iob_l <= (rtz_gate_eff && cell_alive) ? cell_cap_l
+                           : (cell_alive && rest_en_sync[1]) ? rest_mask : 64'd0;
+            cascode_iob_r <= (rtz_gate_eff && cell_alive) ? cell_cap_r
+                           : (cell_alive && rest_en_sync[1]) ? rest_mask : 64'd0;
         end
     end
 
     assign cascode_l = cascode_iob_l;
     assign cascode_r = cascode_iob_r;
+
+    // synthesis translate_off
+    // Split-midscale rest invariant: rest_active is registered with the same
+    // edge as cascode_iob, so it marks exactly the cycles where the output
+    // should hold the 32/32 mask (dc_hold forces the gate open -> no rest).
+    logic rest_active;
+    always_ff @(posedge cell_clk) begin
+        if (!cell_rst_n) rest_active <= 1'b0;
+        else rest_active <= !rtz_gate_eff && cell_alive && rest_en_sync[1];
+    end
+    always_ff @(posedge cell_clk) if (rest_active) begin
+        assert ($countones(cascode_iob_l) == 32 &&
+                $countones(cascode_iob_r) == 32)
+            else $error("RTZ rest: off-window cascode != 32 cells");
+    end
+    // synthesis translate_on
 
 endmodule

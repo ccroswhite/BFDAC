@@ -854,6 +854,7 @@ module acku15s_dac_top #(
     logic [1:0][7:0]  cell_test_cfg;
     logic [1:0]       cell_test_req, cell_test_ack;
     logic             cell_test_dc_hold;    // reg 0x22[0], clk_200m -> cell_clk
+    logic             rtz_rest_en;          // reg 0x22[1], clk_200m -> cell_clk
     logic [10:0] bench_cmd;
     logic bench_req, bench_ack, bench_ready, bench_busy, bench_available;
     logic [31:0] bench_status;
@@ -963,6 +964,7 @@ module acku15s_dac_top #(
         .cell_test_req          (cell_test_req),
         .cell_test_ack          (cell_test_ack),
         .cell_test_dc_hold      (cell_test_dc_hold),
+        .rtz_rest_en            (rtz_rest_en),
         .bench_busy             (bench_busy),
         .bench_status           (bench_status),
         .bench_available        (bench_available),
@@ -1171,6 +1173,7 @@ module acku15s_dac_top #(
         .cell_test_req          (cell_test_req),
         .cell_test_ack          (cell_test_ack),
         .cell_test_dc_hold      (cell_test_dc_hold),
+        .rtz_rest_en            (rtz_rest_en),
         .cell_test_safe         (force_zero && !line_mute_drive && pg_all_sync[1]),
         .bench_req              (bench_req),
         .bench_cmd              (bench_cmd),
