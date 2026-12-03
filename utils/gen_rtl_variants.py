@@ -7,11 +7,30 @@
 #   <TAG>m  per-cell static mismatch: gaussian spread on the 64 Rt tail
 #           resistors — thermometer element spread the DEM has to shape.
 #           sigma via env MIS_PCT (default 0.1 = 0.1%).
+#   <TAG>mc combined analog Monte-Carlo draw (env SEED, default 1 -> tag
+#           <TAG>mc<SEED>): one realistic board-realization draw across all
+#           static mismatch surfaces at once —
+#             Rt[i]        sigma 0.1 % (part tolerance)
+#             QS ia/ib     area: cell-common 2 % + per-device 2 % (DMMT5551
+#                          dual pair: Is and Cjc spread together)
+#             Q4i          area 2 % (THAT matched-array tail NPN)
+#             Ria/Rib 10 R sigma 0.5 % (base-drive series)
+#             Rr1pi/mi     sigma 0.1 % (replica {rsum} resistors)
+#             Vcb2m       += N(0,50 mV) p/m cascode Vth asymmetry
+#                          (cb2m100 probed +100 mV)
+#             Rpad_p/m     N(0,2 R) each (padmis probed +6 R)
+#             R_f, R_off   sigma 0.1 % (part tolerance; R_off first
+#                          normalized to the shipped symmetric 124.75)
+#           The stimulus is unchanged — the DPD/cal vectors embedded in
+#           <TAG>'s sel* PWLs were identified on the NOMINAL plant, so each
+#           mc run measures calibration-tracking error + mismatch folding,
+#           i.e. the realistic split-plant condition. Draw table is logged
+#           to bfdac_cosim<out>.draws.txt and embedded as a header comment.
 #
-# Both variants re-use <TAG>'s pwl<TAG>/sel* + nsch vectors but get their own
-# pwl<TAG>v/ dir for the gate trains, and clip .tran to -m periods.
+# All variants re-use <TAG>'s pwl<TAG>/sel* + nsch vectors (mc/j get their
+# own pwl<TAG>{j,v}/ dir only where needed) and clip .tran to -m periods.
 #
-# Usage: python utils/gen_rtl_variants.py <TAG> <j|m> [-m N]
+# Usage: python utils/gen_rtl_variants.py <TAG> <j|m|mc> [-m N]
 import numpy as np
 import os
 import re
@@ -78,6 +97,56 @@ elif KIND == "m":
         src, n = re.subn(pat, f"Rt{i} c{i}_e 0 {v:.4f}", src, flags=re.M)
         assert n == 1, (i, n)
     out = f"{TAG}{KIND}"
+elif KIND == "mc":
+    SEED = int(os.environ.get("SEED", "1"))
+    rng = np.random.default_rng(SEED)
+    log = [f"mc draw tag={TAG} seed={SEED}",
+           "sigmas: Rt 0.1% | QS area com2%+dev2% | Q4 area 2% | Rdrv 0.5% | Rr 0.1%",
+           "        Vcb2m +N(0,50mV) | Rpad N(0,2R) | R_f/R_off 0.1% (R_off normalized to 124.75)"]
+
+    def sub1(pat, rep, what):
+        global src
+        src, n = re.subn(pat, rep, src, count=1, flags=re.M)
+        assert n == 1, (what, pat)
+
+    for i in range(1, NCELL + 1):
+        v = 750.0 * (1.0 + rng.normal(0, 0.001))
+        sub1(rf"^Rt{i} c{i}_e 0 750$", f"Rt{i} c{i}_e 0 {v:.4f}", f"Rt{i}")
+        com = rng.normal(0, 0.02)
+        for ab in ("a", "b"):
+            aq = 1.0 + com + rng.normal(0, 0.02)
+            sub1(rf"^QS{i}{ab} (bus_\w+\s+bs{i}\d c{i}_s) Q5551$",
+                 rf"QS{i}{ab} \1 Q5551 {aq:.4f}", f"QS{i}{ab}")
+        aq4 = 1.0 + rng.normal(0, 0.02)
+        sub1(rf"^Q4{i} c{i}_s q4_base c{i}_e QNPN_THAT_NS$",
+             rf"Q4{i} c{i}_s q4_base c{i}_e QNPN_THAT_NS {aq4:.4f}", f"Q4{i}")
+        for ab, nb in (("a", "1"), ("b", "2")):
+            rv = 10.0 * (1.0 + rng.normal(0, 0.005))
+            sub1(rf"^R{i}{ab} bs{i}{nb}d bs{i}{nb} 10$",
+                 rf"R{i}{ab} bs{i}{nb}d bs{i}{nb} {rv:.4f}", f"R{i}{ab}")
+        for pm, qn in (("p", f"qb{i}"), ("m", f"q{i}")):
+            rv = 10000.0 * (1.0 + rng.normal(0, 0.001))
+            sub1(rf"^Rr1{pm}{i} {qn}\s+ns1{pm} \{{rsum\}}$",
+                 rf"Rr1{pm}{i} {qn} ns1{pm} {rv:.2f}", f"Rr1{pm}{i}")
+
+    dcb = rng.normal(0, 0.05)
+    sub1(r"^Vcb2m casb2_m 0 DC 4\.37$", f"Vcb2m casb2_m 0 DC {4.37 + dcb:.5f}", "Vcb2m")
+    log.append(f"Vcb2m += {dcb*1e3:+.2f} mV")
+    for pm in ("p", "m"):
+        rp = 286.0 + rng.normal(0, 2.0)
+        sub1(rf"^Rpad_{pm} padb_e{pm} vee15 286$", f"Rpad_{pm} padb_e{pm} vee15 {rp:.3f}", f"Rpad_{pm}")
+        log.append(f"Rpad_{pm} = {rp:.3f}")
+    for nm, base in (("R_off_p", 124.75), ("R_off_m", 124.75), ("R_f_p", 270.0), ("R_f_m", 270.0)):
+        node = "col_p" if nm.endswith("_p") else "col_m"
+        head = "v_roff" if nm.startswith("R_off") else "out_" + nm[-1]
+        v = base * (1.0 + rng.normal(0, 0.001))
+        sub1(rf"^{nm}\s+{head}\s+{node}\s+\S+$", f"{nm}  {head}  {node}  {v:.4f}", nm)
+        log.append(f"{nm} = {v:.4f}")
+    out = f"{TAG}mc{SEED:02d}"
+    hdr = "* ---- Monte-Carlo draw " + out + " (seed " + str(SEED) + ") ----\n" + \
+          "\n".join("* " + s for s in log) + "\n* ----\n"
+    src = hdr + src
+    open(os.path.join(LT, f"bfdac_cosim{out}.draws.txt"), "w").write("\n".join(log) + "\n")
 else:
     raise SystemExit(f"unknown kind {KIND}")
 
@@ -89,4 +158,5 @@ if MLIM:
 open(os.path.join(LT, f"bfdac_cosim{out}.cir"), "w").write(src)
 print(f"{out}: variant of {TAG} written" +
       (f" (sigma={SIG*1e12:.2f} ps/cell-edge)" if KIND == "j" else
-       f" (Rt sigma={MIS*100:.2f}%)"))
+       f" (Rt sigma={MIS*100:.2f}%)" if KIND == "m" else
+       f" (MC seed={SEED})"))

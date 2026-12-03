@@ -7087,3 +7087,32 @@ Ciss/Coss/Crss 38/14/6 pF, Rg 7.2 R, Vto 1.0 V assumed - datasheet gives only 0.
   12600 later killed after partial-record score sufficed. All PIDs in logs/r131_pids.txt.
 - Caveats: partial record; behavioral op-amp model (TI OPA161x+d5 anchor still pending);
   isothermal .temp 45. No bench validation.
+
+## MC131g (2026-12-02): combined-mismatch Monte-Carlo THD — the realistic estimate
+- Motivation: every prior THD figure was a point on ONE nominal plant with DPD
+  identified on that same plant (circular fit). MC draws a board realization and
+  measures calibration-tracking error + mismatch folding with the nominal-DPD
+  stimulus = the split-plant condition.
+- gen_rtl_variants.py mc-mode (SEED env): Rt 0.1%, QS ia/ib area com2%+dev2%
+  (Is+Cjc together), Q4 area 2%, Rdrv 0.5%, Rr replica 0.1%, Vcb2m +=N(0,50mV),
+  Rpad N(0,2R), R_f/R_off 0.1% (R_off normalized to shipped 124.75 first).
+  Draws logged per-deck (*.draws.txt + header comment).
+- 12 seeds + 131gb nominal baseline, 131g stream (re-identified LUT, -1 dBFS,
+  1.03125 kHz) clipped M 8192 / BIN 1.375, ~26 min/run, 3 concurrent.
+- Baseline check: 131gb HD2 -122.3 / HD6 -123.6 vs full-record 131g -124.7/-123.8
+  -> M8192 clip costs ~1-2 dB, shape preserved.
+- Worst-harmonic per draw (sorted): -108.3, -111.1, -114.7, -115.3, -115.3,
+  -115.5, -115.9, -116.1, -117.4, -119.2, -121.4, -124.2
+  median ~-115.7 dBc; vs -115 D1 gate: 8/12 pass, 4/12 fail (mc01,05,07,11).
+- HD2 dominates: 10/12 runs' worst harmonic is HD2 (nominal's was HD6) —
+  mismatch-driven even-order, as predicted pre-silicon.
+- Vcb2m (p/m cascode Vth offset) is a visible tail driver: the three worst
+  HD2 draws (mc05 -72mV -> -108.3, mc01 -91mV -> -111.1, mc07 -65mV -> -116.1)
+  sit at the large-negative end; mc04 (+11mV) had the best HD2 (-138.9).
+- Realistic read: worst-harmonic THD ~-108..-124 dBc across boards, centered
+  ~-116 — right at the -115 gate, ~8 dB worse than the nominal point estimate.
+  Levers if needed: Vcb2 p/m matching (or a trim), Rpad matching, DPD
+  calibration-on-board (the LUT re-identification gain was ~20 dB on nominal).
+- Caveats: 12 seeds (p90 is thin); sigmas are documented assumptions;
+  behavioral op-amp; isothermal 45; jitter-free clocks; LUT only (kernel still
+  September's). Tools: utils/run_mc131g.ps1, rtz_fft39 M8192 BIN1.375.
