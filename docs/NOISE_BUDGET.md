@@ -36,9 +36,13 @@ part was vetoed for ~140 mW/cell and is the documented fallback only).
 
 **Current best estimate** (measured/predicted, not allocations): D1 0.92 µV
 settled ⊕ D2 ~1.20 µV @0.6 ps FF ⊕ D3+D4 plant ~1.66–1.83 µV → **RSS ≈ 2.4 µV
-≈ −128 dB0** — ~8 dB under spec, ~2.4 dB under the −123.3 ship gate. The two
-bench-open numbers that can move this: per-FF additive jitter (D2, ≤0.8 ps
-required) and the A3/A4 cascode+RTZ measured floor (D3).
+≈ −128 dB0** — ~8 dB under spec, ~2.4 dB under the −123.3 ship gate. Linearity
+side (post-2026-12-02 campaigns): D1 THD gate on the re-identified plant
+passes with ≥8.8 dB margin (worst HD6 −123.8 dBc), and the summing-junction
+RTZ residual is ≤3.6 mV at every code in both rate families (~30 dB under
+OPA161x slew-onset) — see §3a. The remaining bench-open numbers that can move
+this: per-FF additive jitter (D2, ≤0.8 ps required) and the A3/A4 cascode+RTZ
+measured floor (D3).
 
 ### D2 pass criteria (split — do not conflate)
 
@@ -70,6 +74,35 @@ required) and the A3/A4 cascode+RTZ measured floor (D3).
 | LDO cascade | TPS7A4501→LT3041 analytical stack | `utils/ldo_cascade_noise.py` + docs/LDO_CASCADE_NOISE.md |
 | D2 clock path jitter line | common width-jitter 85 fs (XO 81 ⊕ tree 28) → **93.9 nV**; per-FF 0.6 ps → 102.5 nV → total ≈139 nV ≈ **1.20 µV XLR** vs 1.9 µV gate; 0.8 ps → 166 nV ≈ 1.42 µV | `utils/pn_n2b.py` (tree corrected post-LMK00304 removal 2026-09-28), N2 cosim sensitivity 1.1 µV/ps, FF ratio 0.155 (`jitter_n2c.py` gate 98) |
 | D2 `cell_clk→ff_clk` timing | 128/128 endpoints met, WNS 7.56 / WHS 5.65 ns | `build/5m/post_route_timing_summary.rpt` (Nov-22 baseline; pnr_postr8 died in physopt — re-verify next route) |
+
+### 3a. Cosim campaign results (2026-11-30 → 12-02; bfdac_cosim112_pi = d5 π-filter plant)
+
+All transient cosim figures measured at **`col_p`** (the summing junction —
+the node the OPA161x input-pair overdrive mechanism senses). `diffout` is
+loop-bandwidth-filtered and cannot separate RTZ encodings; earlier
+diffout-domain readings are superseded (`docs/RTZ_VRES_SWEEP.md` §7).
+
+| Item | Result | Source |
+|------|--------|--------|
+| **RTZ OFF-window residual V_res(k)** | rest mode: **≤2.43 mV** (48k fam), **≤3.59 mV** (44.1k fam) across k=7–62; floor ~1.6–2.3 mV at k≈32 — vs ~107 mV input-pair slew-onset → **~30 dB margin at all codes** | `vres_vramp{,44}_rest.csv`, `utils/rtz_vres.py` |
+| Rest vs dump-rest at midscale | 3.2 vs 6.3 mV (**~2×**, not 10×) — residual is **switch-edge charge-injection dominated** (~64 transitions/frame either encoding), not DC-cell-count dominated; rest removes the DC term, edge floor remains | `vres_silrest44` vs `vres_silctl44` |
+| Per-frame parity equalization | even/odd split ≤0.09 mV — ±(τ_off−τ_on)/6Tc group-gain term self-cancels as designed; **no `dpd_engine` coefficient change needed** | same |
+| Cross-family ratio | 44.1k ≈ 1.4× 48k — settle-limited (44.3 ns window develops more excursion than 40.7 ns), not an encoding failure | same |
+| **D1 THD gate, re-identified plant** (r131g, −1 dBFS, 1.03 kHz, partial 54% record, floor −134.2) | HD2 −124.7, HD3 −127.4, HD4 −132.3, HD5 −159.7, **HD6 −123.8** (slimmest), HD7 −149.5, HD8 −131.4 dBc → **all PASS −115 by ≥8.8 dB** | `progress.md` R131b; LUT `cosim131lut_inl.npy` re-identified on Si1553CDL plant (Sept LUT was measuring DPD-plant mismatch, not analog) |
+| **Mismatch sensitivity** (126s base, M 16384) | cb2m100 (100% C_cb mismatch): worst HD6 −125.6 ≈ baseline −127.8. padmis: worst **HD2 −123.3** (−5 dB vs base) → **both PASS by ≥8.3 dB** | `sweep_cb2m100.log` 12/1 22:46 |
+| **Rail-noise coupling** (1 µV/√Hz per rail, 20 Hz–20 kHz, V/V) | idle: vfr .029, vee15 .015, padb .015, others ≤.004. Static FS (NSEL 64): ref 3.54, ff .55, ve1 .31, vb1 .16 | `utils/rail_read.py`, `progress.md` 11-30 |
+| Rail noise at realized densities | idle 240.3 nV = 128.29 dB0; FS static with all rails at spec limit 243.2 nV = 128.18 dB0 → PASS. **VREF spec tightened 55→10 nV/√Hz** (multiplicative path ~138 nV at 0 dBFS otherwise); realized ~5.7 | `gen_noise100` + `noise_spec` runs |
+| R_off pull-ups | **symmetric 124.75 Ω = 4×499** (RA73F1J499RBTD) — ctl-era 134/116 asymmetry only made sense under dump-rest's one-sided +12 mA sink; struck 2026-12-02, `1e2f19c` | `bom.md`, `hw/ref_netlist.json` |
+| I/V HF π-filter (d5) | col_p resid 5.9 mV (was ~99 mV raw cell step), HD2 −91.2 pre-DPD; L_iso + 15R/1nF snubber folded into schematic | `OPA161X_MITIGATION_REPORT.md`, xcheck PASS |
+
+**Split-midscale rest mode** (`rtz_rest_en`, reg 0x22[1], **shipped ON**,
+commit `827c066`): OFF window steers a 32/32 alternating mask instead of all
+cells to bus_m. Verified: strictly better than dump-rest at every measured
+point, parity-equalized per-frame, resets to ON. Free hardware bonus not in
+any sim: common-mode XO jitter at div0 cancels differentially (32↑/32↓) and
+scales by |k−32|/k at div1/div7 — a ~6 dB full-scale XO-jitter improvement
+the jitter-free SPICE clocks could not show (Case A confirmed: SN74LVC1G74
+/PRE+/CLR tied to VCC_FF, pure D+CLK retimer, `gen_kicad.py:2055`).
 
 ## 4. Measurement methodology (shared)
 
@@ -165,8 +198,9 @@ TPDF), `nw_ef3in` (stage-A `u_off_r`/`dith_a`). Plusargs: `+SILENCE`,
 
 A3↔A4↔A5 separation is the payoff: A3 = DC current noise, A4−A3 = RTZ
 edge/jitter rectification, A5−A4 = SDM/DEM mismatch folding + I/V HF
-current-step overload (the #1 RTZ-DAC killer — raw <300 ps edges into the
-summing node need a passive HF filter before the op-amp input pair).
+current-step overload (the #1 RTZ-DAC killer — the d5 L_iso + snubber
+π-filter now sits ahead of the input pair; sim residual ≤3.6 mV, §3a —
+A4 measures whether hardware matches).
 
 ## 7. New RTL hook (this round)
 
@@ -182,11 +216,23 @@ mid-stream); clk_200m→cell_clk via 2-FF ASYNC_REG. Verified in
 1. **LVC1G74 additive jitter bench** — ≤0.8 ps/FF needed; single most
    important unmeasured number (bom item 10). Breakout: LMK leaf edge →
    10+ FFs, histogram Q/Q̅ vs CLK.
-2. **Silence capture (L1)** — code-domain `u=0`+dither through `noise_n1.py`
-   (easy); idle cosim vector through LTspice (DEM activity collapses).
+2. **Silence capture (L1)** — code-domain done (−147.2 dBFS, §5); idle cosim
+   records exist (`silrest`/`silctl`, both families, §3a) — the A5 bench
+   silence record remains.
 3. **D2 spur hunt** — idle-vector DEM spur scan; supply-spur injection:
    `ldo_cascade_noise.py` PSD modulating rail nodes in the `.noise` deck.
-4. **I/V HF summing-node filter** — verify passive RC/CLC absorbs RTZ edges
-   ahead of the op-amp input pair (A4 result decides).
-5. Mismatch sim on P6: σ=0.1% static thermometer ≈ −78 dB → DEM 2nd-order
-   should push in-band <−132; DPD past −135 — **simulated, not yet measured**.
+4. ~~**I/V HF summing-node filter**~~ — **DONE (d5 π-filter)**: L_iso +
+   15R/1nF snubber absorbs the RTZ edge ahead of the input pair; col_p
+   residual ≤3.6 mV at all codes (§3a). Folded into schematic, xcheck PASS.
+   A4 bench measurement confirms on hardware.
+5. **Mismatch folding** — partial: cb2m100/padmis sensitivity measured,
+   PASS ≥8.3 dB (§3a). Still open: Monte-Carlo σ=0.1% on 64 Rt tail
+   resistors + per-cell RTZ edge jitter deck (`gen_rtl_variants.py`
+   drafted); σ=0.1% static thermometer ≈ −78 dB → DEM 2nd-order should push
+   in-band <−132; DPD past −135 — **simulated, not yet measured**.
+6. **Rail coupling, signal-present** — §3a rail table is a static-code
+   proxy (NSEL); a transient tone-injection run (gen_cosim79 style)
+   measures coupling under a real audio waveform.
+7. **TI OPA161x + d5 anchor** — r131 THD used the behavioral op-amp model;
+   anchor the d5 plant against the TI model to close the model-fidelity
+   caveat (r131b caveats, progress.md).
