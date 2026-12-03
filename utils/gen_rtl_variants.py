@@ -58,7 +58,7 @@ if KIND == "j":
     rng = np.random.default_rng(74)
     # periods needed = .tran end / TS (after optional -m clip)
     M = MLIM or int(round(float(re.search(r"\.tran \S+ (\S+)u 0", src).group(1)) * 1e-6 / TS))
-    pd = os.path.join(LT, f"pwl{TAG}{KIND}")
+    pd = os.path.join(LT, f"pwl{TAG}j{os.environ.get('VSUF', '')}")
     os.makedirs(pd, exist_ok=True)
 
     def pwl_train(toff, dr, df):
@@ -87,7 +87,7 @@ if KIND == "j":
     src = re.sub(r"^Vpwa pwa.*\n", "", src, flags=re.M)
     src = re.sub(r"^Vpwb pwb.*\n", "", src, flags=re.M)
     src = src.replace(".end\n", "\n".join(extra) + "\n.end\n")
-    out = f"{TAG}{KIND}"
+    out = f"{TAG}j{os.environ.get('VSUF', '')}"
 elif KIND == "m":
     MIS = float(os.environ.get("MIS_PCT", "0.1")) / 100.0
     rng = np.random.default_rng(0xBFDAC % (2**31))

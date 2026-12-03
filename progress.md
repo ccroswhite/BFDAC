@@ -7116,3 +7116,24 @@ Ciss/Coss/Crss 38/14/6 pF, Rg 7.2 R, Vto 1.0 V assumed - datasheet gives only 0.
 - Caveats: 12 seeds (p90 is thin); sigmas are documented assumptions;
   behavioral op-amp; isothermal 45; jitter-free clocks; LUT only (kernel still
   September's). Tools: utils/run_mc131g.ps1, rtz_fft39 M8192 BIN1.375.
+
+## TI anchor + self-cal + jitter sweep (2026-12-03) — the honest THD estimate
+- TI OPA161x swap (patch_opa_ti.py): XA_ = TI subckt (OPA161x.LIB) replacing
+  the behavioral ilim*tanh gain stage; ideal E_b buffer retained. Chops and
+  gates solve ~5x faster than behavioral on these decks; OP needs pseudo-tran.
+- STALE CAL: behavioral-LUT stimulus on TI plant (131gt) -> HD2 -94.0 dBc
+  (vs -122.3 behavioral plant). The TI input pair's static bow differs
+  (a2 0.037 vs 0.062 ppm/cell^2 from re-identified chops, per-chop dev 1.00 ppm).
+- FRESH CAL: LUT re-identified ON the TI plant (4 chops 54lut*_t45p131t ->
+  cosim131lutTI_inl.npy), gate 131gsct -> HD2 -107.7, HD3 -115.7, HD6 -116.0,
+  HD4 -118.5. Recovers +13.7 dB but stalls ~14 dB short of the behavioral
+  self-cal -122.3 and ~7 dB below the -115 gate.
+  => On the most silicon-faithful model, achievable worst-harmonic THD ~-108
+  dBc. NOT a noise-floor finding (240 nV stack untouched).
+- JITTER sweep (131gj06/08/10, per-cell FF edge jitter sigma 0.6/0.8/1.0 ps,
+  seed-74 draws scaled): HD2 -115.0/-114.5/-114.8 — sigma-INDEPENDENT ~-115
+  floor, likely per-cell-gate-train structural artifact not jitter physics.
+  131gj00 (sigma=0, same structure) launched as the control.
+- Levers if -115 must hold on real silicon: memory-kernel re-identification
+  (still September's, never re-ID'd), LUT basis expansion, more cell
+  degeneration / different bias, op-amp swap, or re-rate the THD spec.
