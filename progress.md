@@ -7137,3 +7137,25 @@ Ciss/Coss/Crss 38/14/6 pF, Rg 7.2 R, Vto 1.0 V assumed - datasheet gives only 0.
 - Levers if -115 must hold on real silicon: memory-kernel re-identification
   (still September's, never re-ID'd), LUT basis expansion, more cell
   degeneration / different bias, op-amp swap, or re-rate the THD spec.
+- KERNEL-TI (utils/run_kernel_ti.ps1, DONE 12-03 20:35): memory-kernel
+    re-ID on the TI OPA161x plant per R114 protocol. Records tia..tif
+    (BINs 37/37/17/11/5/27, seeds 311-316, static cosim131lutTI stimulus)
+    + tit two-tone 51/53 (seed 317, 125c3jw3 stimulus); TI swap in place
+    so VREC=ti discovery works. Fit volterra_id2 NUALL CUBIC RIDGE 1e8 ->
+    cosimtic3j: hold-outs <=0.3 dB all six single-tone records, tit resid
+    7.68 of 7.82 uV; inject_scan STATFIT=3 -> cosimtic3jw3. Gate 131gkt
+    (TI LUT + TI kernel, M 8192): HD2 -113.7, HD3 -118.8, HD4 -122.8, HD5
+    -129.3, HD6 -117.6, HD7 -142.7, HD8 -125.5 dBc. vs 131gsct (LUT only)
+    HD2 -107.7: kernel buys +6.0 dB -> CONFIRMS dynamic/quadrature HD2 was
+    real. Worst harmonic -113.7: ~1.3 dB under the -115 gate (vs -107.7).
+    Residual likely TI-model pessimism or beyond-kernel plant term;
+    bench decides. 131gj00 sigma=0 control: HD2 -114.7 == the j-deck
+    floor -> CONFIRMED the flat ~-115 in 131gj06/08/10 is per-cell PWL
+    edge quantization, not jitter physics; per-cell FF jitter THD
+    contribution unmeasurable at this deck sensitivity.
+- TB lock fix (tb_noise_waterfall): CELL_CLK_PERIOD now derived from the
+    TB's own sample cadence ((SAMPLE_GAP+1)/1024*CLK_PERIOD = 49.148 MHz)
+    so pace drain == volumed fill exactly. Locked rerun: 1 stall /
+    131,125 frames (was 33,561). New realization settled quiet: P5
+    quarter floors -145.9/-146.4/-147.3/-148.1 dBFS, zero 20-200 Hz
+    (within documented orbit spread; -136.3 stays budgeted).
