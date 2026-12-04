@@ -7174,3 +7174,20 @@ Ciss/Coss/Crss 38/14/6 pF, Rg 7.2 R, Vto 1.0 V assumed - datasheet gives only 0.
     DONE ~22:00 all four: TI nV 207.8/206.9/207.7/210.3 vs behavioral
     203.4/202.5/203.3/205.9 -> uniform +2.2% every OP, same NSEL-64 rise.
     Composite unchanged: -110.8 dB0.
+- IV-TOPOLOGY A/B (131gtrf / 131gtc10, 12-04): same TI plant + same 131gk
+    stream, I/V perturbed two ways. R_f 270->150 (halved summing-node
+    impedance): worst -115.3 (HD2 -115.3). E_b gain 1->10 (+20 dB loop
+    gain, ideal composite): worst -115.2 (HD2 -115.2). Both buy only
+    ~1.5 dB vs 131gkt -113.7 and CONVERGE on the same ~-115.2 floor ->
+    residual HD2 is generated UPSTREAM of the I/V (cell/cascode/bus);
+    the OPA1612+BUF634A TIA is NOT the binding constraint. Summing-node
+    overdrive mechanism largely exonerated (x10 loop gain would have
+    crushed it). Remaining levers: closed-loop/adaptive cal (works on
+    total residue), cell-side analog (degeneration/tail), bench.
+- KERNEL EXPANSION (12-03, for the record): volterra_id2 QL/CL/DL env'd;
+    QL15/CL4=169 terms explains ~35% of tit two-tone resid (was ~2%),
+    plateau at QL20; gate 131gk2t worst -114.5 (HD2 -115.1) vs -113.7 ->
+    only +0.8dB worst, harmonic sum WORSE (-109.3 vs -110.8). Residual
+    ~65% is non-Volterra structure. HW note: dpd_lag_rom.svh has 39
+    slots/3-bit lags (max 6); hist supports lag 16; correction is diffuse
+    (lag<=5 holds 48% of kernel power).

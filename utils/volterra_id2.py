@@ -12,8 +12,9 @@ import os
 
 LT = r"C:\Users\ccros\Documents\LTspice"
 M = 16384
-DL = 16
-QL = 5
+DL = int(os.environ.get("DL", 16))        # nuisance FIR taps
+QL = int(os.environ.get("QL", 5))         # quadratic lag span
+CL = int(os.environ.get("CL", 3))         # cubic lag span (CUBIC=1 only)
 K0 = 64
 BMAX = 300                 # fit band: bins 1..300 (375Hz..112.5kHz)
 
@@ -42,7 +43,6 @@ if _vrec:
 pairs = [(i, j) for i in range(QL + 1) for j in range(i, QL + 1)
          if not (i == 0 and j == 0)]
 if os.environ.get("CUBIC") == "1":
-    CL = 3
     pairs += [(i, j, l) for i in range(CL + 1) for j in range(i, CL + 1)
               for l in range(j, CL + 1) if not (i == j == l == 0)]
 
@@ -180,6 +180,8 @@ if os.environ.get("NUALL") == "1":
     KF += "j"
 if os.environ.get("EXTREC") == "1":
     KF += "e"
+if os.environ.get("KSUF"):
+    KF += os.environ["KSUF"]              # e.g. q10c4 for widened bases
 pad = np.full((len(pairs), 3), -1, dtype=np.int64)
 for r, t in enumerate(pairs):
     pad[r, :len(t)] = t
