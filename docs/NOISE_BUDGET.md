@@ -36,13 +36,14 @@ part was vetoed for ~140 mW/cell and is the documented fallback only).
 
 **Current best estimate** (measured/predicted, not allocations): D1 0.92 µV
 settled ⊕ D2 ~1.20 µV @0.6 ps FF ⊕ D3+D4 plant ~1.66–1.83 µV → **RSS ≈ 2.4 µV
-≈ −128 dB0** — ~8 dB under spec, ~2.4 dB under the −123.3 ship gate. Linearity
-side (post-2026-12-02 campaigns): D1 THD gate on the re-identified plant
-passes with ≥8.8 dB margin (worst HD6 −123.8 dBc), and the summing-junction
-RTZ residual is ≤3.6 mV at every code in both rate families (~30 dB under
-OPA161x slew-onset) — see §3a. The remaining bench-open numbers that can move
-this: per-FF additive jitter (D2, ≤0.8 ps required) and the A3/A4 cascode+RTZ
-measured floor (D3).
+≈ −128.0 dBFS (−127.0 dB0)** — ~8 dB under spec, ~2.4 dB under the −123.3
+ship gate. Linearity side (post-2026-12-02 campaigns): D1 THD gate on the
+re-identified plant passes with ≥8.8 dB margin (worst HD6 −123.8 dBc), and
+the summing-junction RTZ residual is ≤3.6 mV at every code in both rate
+families (~30 dB under OPA161x slew-onset) — see §3a. The remaining
+bench-open numbers that can move this: per-FF additive jitter (D2 — **≤0.68
+ps rms** for the 245 nV internal stack, **≤1.1 ps rms** for the 1.9 µV ship
+gate) and the A3/A4 cascode+RTZ measured floor (D3).
 
 ### D2 pass criteria (split — do not conflate)
 
@@ -67,7 +68,7 @@ measured floor (D3).
 | Full-plant `.noise` (28R domain) | plant+I/V+rails 193–213 nV; ⊕jitter 150 ⊕quant 26 = **246–261 nV = 128.1–127.6 dB0** | `utils/gen_noise100.py` (docs/schematic.html noise row) |
 | Biggest plant lines | tails 144 static-ON (~125–130 at RTZ duty), OPA e_n 73, R_off 67, Qpad base shot 65 (→0 w/ MOSFET pad), THAT tails 55, steering 45, R_f 45, Rpad 43, Rg5 27 (→3 at 10 Ω) | same `.noise` gate |
 | Clock tree common jitter | ≈87 fs (√(82²+20²+20²)) | bom.md §1.1 (post-LMK00304 removal) |
-| Jitter→noise sensitivity | 171 nV/ps per-FF (0.155× common); RTZ formula → ~−130 dBFS @150 fs common | bom.md gate 98; RTZ SNR_j ≈ −20log(√2πf_RTZ·σ·√(2·20k/f_RTZ)) |
+| Jitter→noise sensitivity | 171 nV/ps per-FF (0.155× common); RTZ formula → ~−130 dBFS @150 fs common (dump-rest; **~−136 dBFS w/ split-midscale rest** — §3a note) | bom.md gate 98; RTZ SNR_j ≈ −20log(√2πf_RTZ·σ·√(2·20k/f_RTZ)) |
 | NS in-band SNDR | 136.0 dB (EF3, verified integer-exact) | `noise_shaper_ef3` + `ns_ef3_gen.py`, Round-30 entry progress.md |
 | RTL D1 waterfall | P1–P4 −157/−157/−193/−157 dBFS; P5 dem_cmd **−136.3 settled** (−128.6 during post-reset wander); P6 popcount == 6·dem_cmd frame-exact | `tb_noise_waterfall` + `utils/noise_waterfall.py`, 131k-word capture @ −60 dBFS |
 | HB3 chain SNDR | 163.7 dB (e2e, bit-identical across REVIEW-10/11) | `tb_e2e_sine` + `e2e_final_fft.py` |
@@ -90,10 +91,10 @@ diffout-domain readings are superseded (`docs/RTZ_VRES_SWEEP.md` §7).
 | Cross-family ratio | 44.1k ≈ 1.4× 48k — settle-limited (44.3 ns window develops more excursion than 40.7 ns), not an encoding failure | same |
 | **D1 THD gate, re-identified plant** (r131g, −1 dBFS, 1.03 kHz, partial 54% record, floor −134.2) | HD2 −124.7, HD3 −127.4, HD4 −132.3, HD5 −159.7, **HD6 −123.8** (slimmest), HD7 −149.5, HD8 −131.4 dBc → **all PASS −115 by ≥8.8 dB** | `progress.md` R131b; LUT `cosim131lut_inl.npy` re-identified on Si1553CDL plant (Sept LUT was measuring DPD-plant mismatch, not analog) |
 | **Mismatch sensitivity** (126s base, M 16384) | cb2m100 (100% C_cb mismatch): worst HD6 −125.6 ≈ baseline −127.8. padmis: worst **HD2 −123.3** (−5 dB vs base) → **both PASS by ≥8.3 dB** | `sweep_cb2m100.log` 12/1 22:46 |
-| **Combined-mismatch Monte-Carlo** (mc131g, 12 draws @ M 8192, split-plant: nominal-DPD stimulus vs randomized plant) | worst-harmonic distribution **−108.3 … −124.2 dBc, median ≈ −115.7**; **8/12 pass −115**, HD2-dominated (10/12 draws) — the realistic THD estimate: ~8 dB worse than the nominal point figure | `logs/mc131g.log`, `*.draws.txt`; `gen_rtl_variants.py` mc |
-| **TI OPA161x anchor** (real input pair vs behavioral `tanh`, same plant/stimulus, `patch_opa_ti.py`) | stale-cal HD2 **−94.0** → fresh TI-plant LUT **−107.7** (HD3 −115.7, HD6 −116.0): recovers +13.7 dB, stalls ~7 dB under the −115 gate. TI static bow differs (a2 0.037 vs 0.062 ppm/cell²) — **achievable THD on the silicon-faithful model ≈ −108; model-fidelity caveat CONFIRMED and sized** | `logs/ti_selfcal.log`, `bfdac_cosim131gt/131gsct` |
+| **Combined-mismatch Monte-Carlo** (mc131g, 12 draws @ M 8192, split-plant: nominal-DPD stimulus vs randomized plant) | worst-harmonic distribution **−108.3 … −124.2 dBc, median ≈ −115.7**; **8/12 pass −115**, HD2-dominated (10/12 draws) — ~8 dB worse than the nominal point figure. This is the **shared-golden-LUT, uncalibrated** bound: one fixed DPD table yields ~67% at −115 through random p/m asymmetry `dem_sort` cannot see. Production intent is **per-unit calibration** (`cal_coef_store` 2×512×24 banks, per-board/per-channel flash datasets, SYSTEM_ARCHITECTURE) — per-board cal (even a single k2/order-2 trim) pulls the 4 HD2 outliers back toward the r131g floor | `logs/mc131g.log`, `*.draws.txt`; `gen_rtl_variants.py` mc |
+| **TI OPA161x anchor** (real input pair vs behavioral `tanh`, same plant/stimulus, `patch_opa_ti.py`) | stale-cal HD2 **−94.0** → fresh TI-plant LUT **−107.7** (HD3 −115.7, HD6 −116.0): recovers +13.7 dB, stalls ~7 dB under the −115 gate. TI static bow differs (a2 0.037 vs 0.062 ppm/cell²). **BUF634A-in-loop checked**: `patch_opa_ti` keeps the ideal `E_b` buffer between OPA161x `int` and `R_f` — op-amp output pin is unloaded, so −107.7 is NOT output-stage soft-knee. Residual gap is consistent with **dynamic/quadrature HD2** (sin 2ωt cross-lag terms a static LUT is orthogonal to) — kernel re-ID on the TI plant (kernel_ti → gate `131gkt`) tests whether the 21 order-2 cross-lag Volterra terms recover it | `logs/ti_selfcal.log`, `bfdac_cosim131gt/131gsct` |
 | **Per-cell FF jitter → THD** (131gj06/08/10, σ=0.6/0.8/1.0 ps) | HD2 −115.0/−114.5/−114.8 — **σ-independent floor**, likely per-cell-gate structural artifact (131gj00 σ=0 control pending); no jitter→noise movement at this sensitivity | `utils/gen_rtl_variants.py` j |
-| **Rail-noise coupling** (1 µV/√Hz per rail, 20 Hz–20 kHz, V/V) | idle: vfr .029, vee15 .015, padb .015, others ≤.004. Static FS (NSEL 64): ref 3.54, ff .55, ve1 .31, vb1 .16 | `utils/rail_read.py`, `progress.md` 11-30 |
+| **Rail-noise coupling** (1 µV/√Hz flat per rail; factors = nV rms out integrated 20 Hz–20 kHz per nV/√Hz rail noise — √Hz units) | idle: vfr .029, vee15 .015, padb .015, others ≤.004. Static FS (NSEL 64): ref 3.54, ff .55, ve1 .31, vb1 .16 | `utils/rail_read.py`, `progress.md` 11-30 |
 | Rail noise at realized densities | idle 240.3 nV = 128.29 dB0; FS static with all rails at spec limit 243.2 nV = 128.18 dB0 → PASS. **VREF spec tightened 55→10 nV/√Hz** (multiplicative path ~138 nV at 0 dBFS otherwise); realized ~5.7 | `gen_noise100` + `noise_spec` runs |
 | R_off pull-ups | **symmetric 124.75 Ω = 4×499** (RA73F1J499RBTD) — ctl-era 134/116 asymmetry only made sense under dump-rest's one-sided +12 mA sink; struck 2026-12-02, `1e2f19c` | `bom.md`, `hw/ref_netlist.json` |
 | I/V HF π-filter (d5) | col_p resid 5.9 mV (was ~99 mV raw cell step), HD2 −91.2 pre-DPD; L_iso + 15R/1nF snubber folded into schematic | `OPA161X_MITIGATION_REPORT.md`, xcheck PASS |
@@ -158,15 +159,22 @@ Bit-level model↔RTL mismatch (~46% at ±1 during tone) is chaotic
 error-feedback divergence — statistically identical. EF3 golden match
 (`tb_ns_ef3` T1–T3) passes with `ns_ef3_golden.mem` in the sim dir.
 
-**P6 stall frames are a TB clock artifact.** The TB's `cell_clk` runs at
+**P6 stall frames are a TB clock artifact.** The TB's `cell_clk` ran at
 62.5 MHz (`CLK_PERIOD×40/7`, inherited from `tb_e2e_sine`) so `pace_tick` =
-7.8125 MHz drains the pace FIFO faster than `volumed_valid` fills it at
-6.144 MHz → ~21 % of `pace_div` wraps have no `dem_valid`; the `cell_alive`
+7.8125 MHz drained the pace FIFO faster than `volumed_valid` fills it at
+6.144 MHz → ~21 % of `pace_div` wraps had no `dem_valid`; the `cell_alive`
 watchdog then drops and `cascode` legitimately zeroes (33,561 stall frames,
 deterministic, identical at tone and silence). Real hardware runs
 `cell_clk` = 49.152 MHz with fill/drain frequency-locked to the same XO —
-no underrun. The analyzer reports stalls/partials and verifies the dedup'd
-nonzero pops as an in-order subsequence of `6·dem_out` (1 boundary break).
+no underrun. Caveat on the captured run: P6 verified FIFO ordering on
+non-stall frames but did **not** exercise the production synchronous-ratio
+`dsp_clk→cell_clk` `cell_shadow→cell_cap` auto-quadrant boundary (the
+`pace_div == 7` straddle fix). **Fixed 2026-12-03**: `CELL_CLK_PERIOD` now
+derives from the TB's own sample cadence (`(SAMPLE_GAP+1)/1024 ×
+CLK_PERIOD` = 49.148 MHz) so pace drain == volumed fill exactly; locked
+rerun in flight, expected zero stall frames. The analyzer reports
+stalls/partials and verifies the dedup'd nonzero pops as an in-order
+subsequence of `6·dem_out` (1 boundary break).
 
 **Gate bookkeeping**: settled P5 = −136.3 dBFS ≈ 0.92 µV vs 0.75 µV
 allocation — over by ~1.6 dB on the line item, but RSS impact is ~0.03 µV
@@ -216,7 +224,8 @@ mid-stream); clk_200m→cell_clk via 2-FF ASYNC_REG. Verified in
 
 ## 8. Open items
 
-1. **LVC1G74 additive jitter bench** — ≤0.8 ps/FF needed; single most
+1. **LVC1G74 additive jitter bench** — **≤0.68 ps rms/FF** for the internal
+   245 nV stack, **≤1.1 ps rms/FF** for the 1.9 µV D2 ship gate; single most
    important unmeasured number (bom item 10). Breakout: LMK leaf edge →
    10+ FFs, histogram Q/Q̅ vs CLK.
 2. **Silence capture (L1)** — code-domain done (−147.2 dBFS, §5); idle cosim
@@ -228,14 +237,18 @@ mid-stream); clk_200m→cell_clk via 2-FF ASYNC_REG. Verified in
    15R/1nF snubber absorbs the RTZ edge ahead of the input pair; col_p
    residual ≤3.6 mV at all codes (§3a). Folded into schematic, xcheck PASS.
    A4 bench measurement confirms on hardware.
-5. **Mismatch folding** — partial: cb2m100/padmis sensitivity measured,
-   PASS ≥8.3 dB (§3a). Still open: Monte-Carlo σ=0.1% on 64 Rt tail
-   resistors + per-cell RTZ edge jitter deck (`gen_rtl_variants.py`
-   drafted); σ=0.1% static thermometer ≈ −78 dB → DEM 2nd-order should push
-   in-band <−132; DPD past −135 — **simulated, not yet measured**.
+5. **Mismatch folding** — partial: cb2m100/padmis sensitivity PASS ≥8.3 dB;
+   combined-mismatch Monte-Carlo measured (mc131g: −108.3…−124.2 dBc, med
+   −115.7, §3a). Still open: **`131gj00` σ=0 control** for the σ-independent
+   ~−114.8 dBc HD2 floor in the j-decks (structural artifact vs real
+   jitter); and a **−60 dBFS / silence mismatch-noise check** — mc131g
+   tested −1 dBFS THD, not N1/L1 noise folding.
 6. **Rail coupling, signal-present** — §3a rail table is a static-code
    proxy (NSEL); a transient tone-injection run (gen_cosim79 style)
    measures coupling under a real audio waveform.
-7. **TI OPA161x + d5 anchor** — r131 THD used the behavioral op-amp model;
-   anchor the d5 plant against the TI model to close the model-fidelity
-   caveat (r131b caveats, progress.md).
+7. **TI OPA161x + d5 anchor** — **DONE** (131gt/131gsct, §3a): model-fidelity
+   caveat sized at −107.7 dBc worst with fresh static cal; OPA161x output
+   stage verified unloaded (ideal `E_b` = BUF634A-in-loop topology). Open
+   tail: **dynamic kernel re-fit on the TI plant** (kernel_ti → gate
+   `131gkt`, in flight) — tests whether the 21 cross-lag Volterra terms
+   recover the quadrature HD2 a static LUT cannot — plus bench correlation.

@@ -19,7 +19,12 @@ module tb_noise_waterfall;
 
     localparam int NUM_MACS   = 4;
     localparam real CLK_PERIOD = 2.8;
-    localparam real CELL_CLK_PERIOD = CLK_PERIOD * 40.0 / 7.0;
+    localparam int SAMPLE_GAP = 7440;   // dsp_clks between input samples (minus 1)
+    // cell_clk locked to the real fill/drain ratio: pace_tick = cell_clk/8
+    // must equal volumed_valid = 128/(SAMPLE_GAP+1) dsp_clks, so the pace
+    // FIFO runs at zero net drift — no underrun stalls (was 62.5 MHz, 21%
+    // stall frames). 8*cell_clk == (SAMPLE_GAP+1)/128 dsp_clk periods.
+    localparam real CELL_CLK_PERIOD = (SAMPLE_GAP + 1) * CLK_PERIOD / 1024.0;
     localparam int N_IN      = 512;    // one sine period, input-domain
     localparam int N_WARM    = 300;
     localparam int N_SKIP    = N_WARM * 128;
@@ -135,7 +140,7 @@ module tb_noise_waterfall;
         audio_l = v; audio_r = v; new_sample = 1'b1;
         @(posedge dsp_clk);
         @(negedge dsp_clk); new_sample = 1'b0;
-        repeat (7440) @(posedge dsp_clk);
+        repeat (SAMPLE_GAP) @(posedge dsp_clk);
     endtask
 
     function automatic logic [23:0] sine_val(input int n);
