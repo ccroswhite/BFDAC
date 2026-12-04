@@ -7171,3 +7171,6 @@ Ciss/Coss/Crss 38/14/6 pF, Rg 7.2 R, Vto 1.0 V assumed - datasheet gives only 0.
     (-111.7dB @0dBFS) -> same class. Caveat: .noise is DC-OP small-signal,
     signal-modulated noise unmodeled; tran has no device noise so THD+N is
     a composite not a single sim.
+    DONE ~22:00 all four: TI nV 207.8/206.9/207.7/210.3 vs behavioral
+    203.4/202.5/203.3/205.9 -> uniform +2.2% every OP, same NSEL-64 rise.
+    Composite unchanged: -110.8 dB0.
