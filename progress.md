@@ -7159,3 +7159,15 @@ Ciss/Coss/Crss 38/14/6 pF, Rg 7.2 R, Vto 1.0 V assumed - datasheet gives only 0.
     131,125 frames (was 33,561). New realization settled quiet: P5
     quarter floors -145.9/-146.4/-147.3/-148.1 dBFS, zero 20-200 Hz
     (within documented orbit spread; -136.3 stays budgeted).
+- TI-NOISE + THD+N (patch_noise_ti.py, 12-03): .noise decks n131_s{16,32,48,64}
+    rebuilt identical env (PADMOS 1, MIS 0.1%, DUTY 0.75, EROFF 10nV) then
+    TI-patched: flat e_n/i_n copier sources REMOVED (68.87R = 1.06nV/rtHz,
+    1.63pA/rtHz) -> OPA161x real en/in + 1/f. s32t DONE 21:14: midcode
+    integrated 206.9 nV vs behavioral 202.5 -> +2% (copier model was already
+    right; flicker+loop delta small). s16/48/64 OP-fallback slow (level-2
+    source stepping), pending. THD+N composite (131gkt harmonic sum -110.8
+    dB0 + 206.9nV=-129.6dB0): -110.8 dB0 = 0.00029% -- DISTORTION-limited
+    (noise 19 dB below). dCS Rossini APEX Stereophile-measured 0.00026%
+    (-111.7dB @0dBFS) -> same class. Caveat: .noise is DC-OP small-signal,
+    signal-modulated noise unmodeled; tran has no device noise so THD+N is
+    a composite not a single sim.
