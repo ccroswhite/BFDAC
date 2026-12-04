@@ -63,6 +63,11 @@ if os.environ.get("HPD"):                # R110: DC-free breaker 2 - uniform +/-
         _w = np.diff(_w, prepend=0.0)
     u = u + (_w * LSB).astype(np.int64)
 
+if os.environ.get("ERRF"):              # closed-loop pass: subtract prior record's in-band residual (LSB units)
+    _r = np.load(rf"{LT}\cosim{os.environ['ERRF']}_resid_lsb.npy")
+    u = u - np.pad(_r, (0, max(0, M - len(_r))))[:M]
+    print(f"ERRF: u -= cosim{os.environ['ERRF']}_resid_lsb ({len(_r)} samples)")
+
 st = (0, 0, 0, 0, 0, 0)
 hist = [0.0] * (max(QL, DLW) + 1)    # c-32 history, hist[0] = current
 out = np.empty(M, dtype=np.int64)

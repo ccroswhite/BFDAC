@@ -7191,3 +7191,20 @@ Ciss/Coss/Crss 38/14/6 pF, Rg 7.2 R, Vto 1.0 V assumed - datasheet gives only 0.
     ~65% is non-Volterra structure. HW note: dpd_lag_rom.svh has 39
     slots/3-bit lags (max 6); hist supports lag 16; correction is diffuse
     (lag<=5 holds 48% of kernel power).
+
+## Closed-loop calibration pass — 131gk3t (ceiling found)
+
+Built the sim analogue of production adaptive cal: `dpd_errpass.py` extracts a gate record's in-band residual (poly+harmonics LS, LP'd, gain-normalized to code units); `dpd_volt ERRF=<tag>` subtracts it from the EF3 target **pre-shaper** so the anti-error carries full noise shaping. 131gk2t in-band error: 4.84e-4 codes rms.
+
+**Result: worst harmonic -114.4 dBc vs -114.5 open-loop** — 0.1 dB. Injection verified working (HD5->-129, code-domain anti-HD2 at -91.5), but the plant regenerates error at ~-115 from the modified trajectory: **state-dependent, not correctable via code domain**.
+
+### THD ceiling summary (TI plant, -1 dBFS, 1.03 kHz, M8192 gate)
+| Mechanism | Worst |
+|---|---|
+| static LUT only (131gsct) | -107.7 |
+| +39-term kernel (131gkt) | -113.7 |
+| +169-term kernel (131gk2t) | -114.5 |
+| I/V R_f 150 / +20dB loop gain | -115.3 / -115.2 |
+| +closed-loop resid feedback (131gk3t) | **-114.4** |
+
+-> **~-115 dBc is a cell-side, input-invariant sim floor.** THD+N ~= -110.8 dB0 = 0.00029% (dCS-class). Further margin requires cell-side analog (degeneration/tail/cascode) or bench evidence that the TI macromodel is itself the floor.
