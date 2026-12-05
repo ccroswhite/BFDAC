@@ -7208,3 +7208,22 @@ Built the sim analogue of production adaptive cal: `dpd_errpass.py` extracts a g
 | +closed-loop resid feedback (131gk3t) | **-114.4** |
 
 -> **~-115 dBc is a cell-side, input-invariant sim floor.** THD+N ~= -110.8 dB0 = 0.00029% (dCS-class). Further margin requires cell-side analog (degeneration/tail/cascode) or bench evidence that the TI macromodel is itself the floor.
+
+## Cell-probe campaign — mechanism localization for the -115 dBc floor (FROZEN)
+
+Perturbation A/B series on the `131gk2t` deck (169-term kernel calibrated, worst -114.5 baseline), same code stream:
+
+| Probe | Perturbation | Worst | Verdict |
+|---|---|---|---|
+| 131gpclin | flat Cgd (16.5p) | -114.5 | cascode Cgd nonlinearity EXONERATED |
+| 131gpcjo0 | Cjo->0.1p | -115.0 | junction cap EXONERATED |
+| 131gpdeg | +10R Re x128 steering devs | -114.5 | steering-pair curvature EXONERATED |
+| 131gptl2 | Q4 tails -> ideal sinks | -107.0 | TAIL/c_s node IN SIGNAL PATH (8dB move) |
+| 131gptail | Vref/Rt degeneration up | broke OP | invalid (saturated Q4) |
+| 131gptlI | ideal sink, wrong polarity | -54 | invalid (probe bug) |
+| 131gppad | Rpad 286->72 | OP shifted 4x | invalid probe; pad path sets bus OP |
+| 131gpcs | c_s clamp: caps IC / Vsrc | convergence/rail | invalid x3 (node is OP-critical) |
+
+Findings: every perturbation touching the tail/c_s region either moved HD2 >=8dB or broke the operating point; nothing else did. Idealizing the tail made HD2 *worse* (-107) — the real Q4's finite nonlinear impedance acts as an accidental partial corrector. The residual generator sits at the steering-pair/common-node interface; a real fix needs an active c_s clamp (emitter-follower/regulated tail), which is a topology change.
+
+DECISION (user): park this architecture at its calibrated, documented numbers and run an exploratory pass on alternate cell architectures (switched-resistor hybrid, dCS-class). Current arch remains the live fallback. See docs/ARCH_BASELINE_131g.md.
