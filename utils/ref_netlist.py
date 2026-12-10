@@ -18,23 +18,32 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TAG = sys.argv[1] if len(sys.argv) > 1 else "112"
 
 # element-name regex -> (block, sim_only, hardware note)
+# RESCELL 2026-12-14: cascode cell struck -> 2x D-FF per cell (374A units, Q_m leg via 2G04 inverter)
+# + 2x RG1608P 2.2k; moat = ISO6760 isolators (replaces AXC8T245); rails: V_REF_DAC LT3045.
 RULES = [
-    (r"^(Vsel|Rsel|B\d+[ab]|Vnsch|R_nsch|Vpwa|Vpwb|R_pwa|R_pwb)", ("cell_drive", True,
-        "FF Q/Qb levels vlo/vhi + RTZ window: realised by SN74LVC1G74 + level network (bom 1.2)")),
-    (r"^(Bq|Bqb)\d+$", ("replica_ff", True, "= the same LVC1G74 Q/Qb outputs (3.3 V logic)")),
+    (r"^(Vsel\d+|Vpwa|Vpwb|R_pwa|R_pwb|Vnsch|R_nsch|B_nsch)", ("cell_drive", True,
+        "sel stimulus + RTZ window sources (sim); hardware = ISO6760 moat output -> 374A D")),
+    (r"^ISO", ("moat", False, "ISO6760FDWR 6-ch isolator, 11 pkgs/ch (64 sel + UNMUTE_EN + spare); "
+        "VDD1/GND1 on GND_FPGA island + V18, VDD2/GND2 on analog GND + V33FF_x")),
     (r"^(B_diff|R_do)$", ("probe", True, "measurement only")),
-    (r"^(G_a_|R_a_|C_a_|E_b_|R_ld_)", ("iv_amp", True,
+    (r"^(G_a_|R_a_|C_a_|E_b_|E_opa|E_buf|B_gm|C_gm|C_vas|R_vas|R_bout|E_bout|C_in_|R_in_)", ("iv_amp", True,
         "behavioural OPA1612-class amp + buffer: hardware = OPA1612 + BUF634A per rail (bom 4)")),
-    (r"^(V_p15r|V_n15r|V_p8|V_vg|V_roff|V_fr|V_fr2|Vb1|Ve1|Vcb2[pm]|Vpadb|V_ref)$", ("rails_refs", False,
-        "DC sources = regulated rails / references (bom 9); values are the ratified operating points")),
-    (r"^R\d+[ab]$", ("cell", False, "10R base stoppers")),
-    (r"^(QS\d+[ab]|Q4\d+|Rt\d+)$", ("cell", False, None)),
-    (r"^(Rr1[pm]\d+|Rsh1[pm]|Csh1[pm]|QR1[pm]|Re1[pm])$", ("replica_ff", False, None)),
-    (r"^(M[56][pm]|Rg[56]_[pm]|MR_[pm])$", ("cascode", False, None)),
-    (r"^(Mpad_[pm]|Rpad_[pm]|Cpadb)$", ("padding", False, None)),
-    (r"^(R_bleed_|C_bus_)", ("bus", False, None)),
-    (r"^(R_bias|C_q4)$", ("reference", False, None)),
-    (r"^(R_off_|R_f_|C_f_|C_col_|L_iso_|R_damp_|C_col2_|C_snub_|R_snub_)", ("iv", False, None)),
+    (r"^R_ld_[pm]$", ("iv_amp", True, "amp output load inside the behavioural model")),
+    (r"^R_ld$", ("iv", False, "R_ld 2.2k across diffout (rescell)")),
+    (r"^(V_p15r|V_n15r|V_p8|V_vg|V_vrefdac|V_vcc|V_vee|V_rtz|V_ref)", ("rails_refs", False,
+        "DC sources = regulated rails / references; V_REF_DAC = LT3045 +3.3V cell-FF/INV rail (rescell)")),
+    (r"^(FFp|FFm|INV)\d+$", ("cell", False, "cell retimer: 374A FF pair (same pkg) + 2G04 inverter on the Q_m D leg")),
+    (r"^(Rp|Rm)\d+$", ("cell", False, "2.2k cell resistors RG1608P-222-B-T5 -> cas_p/m")),
+    (r"^X\d+", ("cell", False, "cell subckt instances (rescell)")),
+    (r"^(U3|U4)\d+$", ("retimer", False, "374A / 2G04 shared-package power units (CORE sheet islands)")),
+    (r"^(FBff|Cff)", ("retimer", False, "per-package ferrite island + 100n decap off V_REF_DAC")),
+    (r"^(L_pkg|R_pkg)", ("retimer", True, "package supply parasitics in the deck")),
+    (r"^(R_gp|R_gm|C_gp|C_gm|B_din[pm])", ("cell_drive", True, "gate RC + skew model inside the cell deck")),
+    (r"^(R_f_|C_f_|C_col|L_iso_|R_damp_|C_snub_|R_snub_)", ("iv", False, None)),
+    (r"^(L_zrail|R_zrail|C_bp|R_bp|C_byp|C_ref_|C_vg_|R_vg_|E_vg_buf|V_vee_c|V_vcc_c)", ("rails_refs", True,
+        "rail/reference parasitics + buffer model in the deck")),
+    (r"^R_cell_[pm]$", ("iv", True, "cell-array equivalent load in the deck")),
+    (r"^(C_cell_[pm]|C_p2|C_col1_[pm]|C_col2_[pm])", ("iv", False, "pi-filter capacitors (locked 680nH variant)")),
 ]
 
 def classify(name):

@@ -1,28 +1,23 @@
 {
- "source_deck": "C:\\Users\\ccros\\Documents\\LTspice\\bfdac_cosim112_pi.cir",
+ "source_deck": "bfdac_rescell_pi.cir (131grx-derived, pi-filter LOCKED 2026-12-14)",
  "params": {
   "Ts": "162.7604n",
   "tc": "{Ts/8}",
-  "tedge": "3n",
-  "skew": "1n",
-  "t0": "{tc}",
-  "twid": "{6*tc}",
-  "vlo": "1.1",
-  "vhi": "1.7",
-  "krep": "0.729m",
-  "cbus": "47n",
-  "rload": "28",
-  "gbw": "40Meg",
-  "slw": "27Meg",
-  "aol": "1e6",
-  "c1": "100p",
-  "gmv": "{2*pi*gbw*c1}",
-  "ilim": "{slw*c1}",
-  "r1": "{aol/gmv}",
-  "rsum": "10000",
-  "rsh": "156.25",
-  "csum": "50p",
-  "re_rep": "35.3"
+  "vref_nom": "3.300",
+  "vvg_nom": "{vref_nom/2}",
+  "rcell": "2200",
+  "rf_val": "183.0",
+  "cf_val": "1.93n",
+  "rload": "2200",
+  "ccol1": "15n",
+  "liso": "680n",
+  "rdamp": "27",
+  "ccol2": "2.2n",
+  "rsnub": "15",
+  "csnub": "1n",
+  "skew_pm": "20p",
+  "tau_gate": "0.35n",
+  "r_cell": "2200"
  },
  "models": [
   ".model LVFET VDMOS(Rg=3 Vto=0.6 Rd=0.3 Rs=.75 Rb=.14 Kp=.17 Lambda=.02  Cgdmax=80p Cgdmin=12p Cgs=50p Cjo=50p Is=.04p Ksubthres=.1)",
@@ -44,129 +39,114 @@
  "cell_template": {
   "hardware": [
    {
-    "name": "Q4N",
-    "type": "Q",
+    "name": "FFpN",
+    "type": "X",
+    "part": "SN74LVC374A",
     "nodes": [
-     "cN_s",
-     "q4_base",
-     "cN_e"
-    ],
-    "value": "QNPN_THAT_NS",
-    "block": "cell"
-   },
-   {
-    "name": "QSNa",
-    "type": "Q",
-    "nodes": [
-     "bus_plus",
-     "bsN1",
-     "cN_s"
-    ],
-    "value": "Q5551",
-    "block": "cell"
-   },
-   {
-    "name": "QSNb",
-    "type": "Q",
-    "nodes": [
-     "bus_minus",
-     "bsN2",
-     "cN_s"
-    ],
-    "value": "Q5551",
-    "block": "cell"
-   },
-   {
-    "name": "RNa",
-    "type": "R",
-    "nodes": [
-     "bsN1d",
-     "bsN1"
-    ],
-    "value": "10",
-    "block": "cell"
-   },
-   {
-    "name": "RNb",
-    "type": "R",
-    "nodes": [
-     "bsN2d",
-     "bsN2"
-    ],
-    "value": "10",
-    "block": "cell"
-   },
-   {
-    "name": "Rr1mN",
-    "type": "R",
-    "nodes": [
-     "qN",
-     "ns1m"
-    ],
-    "value": "{rsum}",
-    "block": "replica_ff"
-   },
-   {
-    "name": "Rr1pN",
-    "type": "R",
-    "nodes": [
-     "qbN",
-     "ns1p"
-    ],
-    "value": "{rsum}",
-    "block": "replica_ff"
-   },
-   {
-    "name": "RtN",
-    "type": "R",
-    "nodes": [
-     "cN_e",
+     "dN",
+     "cell_clk",
+     "q_pN",
+     "vcc_ff",
      "0"
     ],
-    "value": "750",
-    "block": "cell"
+    "value": "unit (2*((n-1)%4)+1) of octal D-FF pkg U3((n-1)//4+1), 4 cells/pkg",
+    "block": "retimer",
+    "deckname": "FFpN",
+    "pins": [
+     "D",
+     "CLK",
+     "Q",
+     "VCC",
+     "GND"
+    ]
+   },
+   {
+    "name": "INVN",
+    "type": "X",
+    "part": "SN74LVC2G04",
+    "nodes": [
+     "dN",
+     "dinN",
+     "vcc_ff",
+     "0"
+    ],
+    "value": "unit ((n-1)%2+1) of dual-inv pkg U4((n-1)//2+1), 2 cells/pkg",
+    "block": "retimer",
+    "deckname": "INVN",
+    "pins": [
+     "A",
+     "Y",
+     "VCC",
+     "GND"
+    ]
+   },
+   {
+    "name": "FFmN",
+    "type": "X",
+    "part": "SN74LVC374A",
+    "nodes": [
+     "dinN",
+     "cell_clk",
+     "q_mN",
+     "vcc_ff",
+     "0"
+    ],
+    "value": "unit (2*((n-1)%4)+2) of pkg U3((n-1)//4+1)",
+    "block": "retimer",
+    "deckname": "FFmN",
+    "pins": [
+     "D",
+     "CLK",
+     "Q",
+     "VCC",
+     "GND"
+    ]
+   },
+   {
+    "name": "RpN",
+    "type": "R",
+    "nodes": [
+     "q_pN",
+     "cas_p"
+    ],
+    "value": "{rcell}",
+    "block": "cell",
+    "mpn": "RG1608P-222-B-T5",
+    "deckname": "R_cell_p"
+   },
+   {
+    "name": "RmN",
+    "type": "R",
+    "nodes": [
+     "q_mN",
+     "cas_m"
+    ],
+    "value": "{rcell}",
+    "block": "cell",
+    "mpn": "RG1608P-222-B-T5",
+    "deckname": "R_cell_m"
    }
   ],
   "sim_only": [
    {
-    "name": "BNa",
+    "name": "B_dinp",
     "type": "B",
     "nodes": [
-     "bsN1d",
+     "din_pN",
      "0"
     ],
-    "value": "V={vlo+(vhi-vlo)*V(selN)*V(pwa)}",
+    "value": "V={vref_nom*V(selN)}",
     "block": "cell_drive"
    },
    {
-    "name": "BNb",
+    "name": "B_dinm",
     "type": "B",
     "nodes": [
-     "bsN2d",
+     "din_mN",
      "0"
     ],
-    "value": "V={vhi-(vhi-vlo)*V(selN)*V(pwb)}",
+    "value": "V={vref_nom-V(din_pN)}",
     "block": "cell_drive"
-   },
-   {
-    "name": "BqN",
-    "type": "B",
-    "nodes": [
-     "qN",
-     "0"
-    ],
-    "value": "V={3.3*V(selN)*V(pwa)}",
-    "block": "replica_ff"
-   },
-   {
-    "name": "BqbN",
-    "type": "B",
-    "nodes": [
-     "qbN",
-     "0"
-    ],
-    "value": "V={3.3*(1-V(selN)*V(pwb))}",
-    "block": "replica_ff"
    },
    {
     "name": "RselN",
@@ -185,7 +165,7 @@
      "selN",
      "0"
     ],
-    "value": "PWL file=\"C:\\Users\\ccros\\Documents\\LTspice\\pwl112\\selNN.txt\"",
+    "value": "PWL file=\"...\\pwl131gr0\\selNN.txt\"",
     "block": "cell_drive"
    }
   ],
@@ -228,88 +208,17 @@
       "v_vg",
       "0"
      ],
-     "value": "DC 4"
+     "value": "DC {vvg_nom}"
     },
     {
-     "name": "V_roff",
+     "name": "V_vrefdac",
      "type": "V",
      "nodes": [
-      "v_roff",
+      "vref_dac",
       "0"
      ],
-     "value": "DC 15"
-    },
-    {
-     "name": "V_fr",
-     "type": "V",
-     "nodes": [
-      "vfr",
-      "0"
-     ],
-     "value": "DC 1.75"
-    },
-    {
-     "name": "V_fr2",
-     "type": "V",
-     "nodes": [
-      "vfr2",
-      "0"
-     ],
-     "value": "DC 3.0"
-    },
-    {
-     "name": "Vb1",
-     "type": "V",
-     "nodes": [
-      "vb1",
-      "0"
-     ],
-     "value": "DC 5.94"
-    },
-    {
-     "name": "Ve1",
-     "type": "V",
-     "nodes": [
-      "ve1",
-      "0"
-     ],
-     "value": "DC 7.2"
-    },
-    {
-     "name": "Vcb2p",
-     "type": "V",
-     "nodes": [
-      "casb2_p",
-      "0"
-     ],
-     "value": "DC 4.37"
-    },
-    {
-     "name": "Vcb2m",
-     "type": "V",
-     "nodes": [
-      "casb2_m",
-      "0"
-     ],
-     "value": "DC 4.37"
-    },
-    {
-     "name": "Vpadb",
-     "type": "V",
-     "nodes": [
-      "padb_base",
-      "0"
-     ],
-     "value": "DC 0.6"
-    },
-    {
-     "name": "V_ref",
-     "type": "V",
-     "nodes": [
-      "vref",
-      "0"
-     ],
-     "value": "DC 1.25"
+     "value": "DC {vref_nom}",
+     "note": "LT3045 3.3V analog-domain LDO for cell FFs + inverters"
     }
    ],
    "sim_only": []
@@ -425,22 +334,13 @@
      "value": "27"
     },
     {
-     "name": "R_off_p",
-     "type": "R",
-     "nodes": [
-      "v_roff",
-      "col_p"
-     ],
-     "value": "124.75"
-    },
-    {
      "name": "R_f_p",
      "type": "R",
      "nodes": [
       "out_p",
       "col_p"
      ],
-     "value": "270"
+     "value": "{rf_val}"
     },
     {
      "name": "C_f_p",
@@ -449,16 +349,7 @@
       "out_p",
       "col_p"
      ],
-     "value": "1.31e-09"
-    },
-    {
-     "name": "R_off_m",
-     "type": "R",
-     "nodes": [
-      "v_roff",
-      "col_m"
-     ],
-     "value": "124.75"
+     "value": "{cf_val}"
     },
     {
      "name": "R_f_m",
@@ -477,6 +368,34 @@
       "col_m"
      ],
      "value": "1.31e-09"
+    },
+    {
+     "name": "R_ld_p",
+     "type": "R",
+     "nodes": [
+      "out_p",
+      "v_vg"
+     ],
+     "value": "2200"
+    },
+    {
+     "name": "R_ld_m",
+     "type": "R",
+     "nodes": [
+      "out_m",
+      "v_vg"
+     ],
+     "value": "2200"
+    },
+    {
+     "name": "R_ld",
+     "type": "R",
+     "nodes": [
+      "out_p",
+      "out_m"
+     ],
+     "value": "2.2k",
+     "note": "defined diffout load (rescell 2026-12-14)"
     }
    ],
    "sim_only": []
@@ -605,312 +524,29 @@
     }
    ]
   },
-  "cascode": {
-   "hardware": [
-    {
-     "name": "M6p",
-     "type": "M",
-     "nodes": [
-      "cas_p",
-      "m6g_p",
-      "mid_p",
-      "mid_p"
-     ],
-     "value": "Si1555DL_N"
-    },
-    {
-     "name": "Rg6_p",
-     "type": "R",
-     "nodes": [
-      "casb2_p",
-      "m6g_p"
-     ],
-     "value": "100"
-    },
-    {
-     "name": "M6m",
-     "type": "M",
-     "nodes": [
-      "cas_m",
-      "m6g_m",
-      "mid_m",
-      "mid_m"
-     ],
-     "value": "Si1555DL_N"
-    },
-    {
-     "name": "Rg6_m",
-     "type": "R",
-     "nodes": [
-      "casb2_m",
-      "m6g_m"
-     ],
-     "value": "100"
-    },
-    {
-     "name": "M5p",
-     "type": "M",
-     "nodes": [
-      "mid_p",
-      "m5g_p",
-      "bus_plus",
-      "bus_plus"
-     ],
-     "value": "Si1555DL_N"
-    },
-    {
-     "name": "Rg5_p",
-     "type": "R",
-     "nodes": [
-      "casb_p",
-      "m5g_p"
-     ],
-     "value": "100"
-    },
-    {
-     "name": "M5m",
-     "type": "M",
-     "nodes": [
-      "mid_m",
-      "m5g_m",
-      "bus_minus",
-      "bus_minus"
-     ],
-     "value": "Si1555DL_N"
-    },
-    {
-     "name": "Rg5_m",
-     "type": "R",
-     "nodes": [
-      "casb_m",
-      "m5g_m"
-     ],
-     "value": "100"
-    },
-    {
-     "name": "MR_p",
-     "type": "M",
-     "nodes": [
-      "casb_p",
-      "casb_p",
-      "vfr",
-      "vfr"
-     ],
-     "value": "Si1555DL_N"
-    },
-    {
-     "name": "MR_m",
-     "type": "M",
-     "nodes": [
-      "casb_m",
-      "casb_m",
-      "vfr",
-      "vfr"
-     ],
-     "value": "Si1555DL_N"
-    }
-   ],
-   "sim_only": []
-  },
-  "replica_ff": {
-   "hardware": [
-    {
-     "name": "Rsh1p",
-     "type": "R",
-     "nodes": [
-      "ns1p",
-      "vb1"
-     ],
-     "value": "{rsh}"
-    },
-    {
-     "name": "Csh1p",
-     "type": "C",
-     "nodes": [
-      "ns1p",
-      "0"
-     ],
-     "value": "{csum}"
-    },
-    {
-     "name": "Rsh1m",
-     "type": "R",
-     "nodes": [
-      "ns1m",
-      "vb1"
-     ],
-     "value": "{rsh}"
-    },
-    {
-     "name": "Csh1m",
-     "type": "C",
-     "nodes": [
-      "ns1m",
-      "0"
-     ],
-     "value": "{csum}"
-    },
-    {
-     "name": "QR1p",
-     "type": "Q",
-     "nodes": [
-      "casb_p",
-      "ns1p",
-      "e1p"
-     ],
-     "value": "2SA1036K"
-    },
-    {
-     "name": "Re1p",
-     "type": "R",
-     "nodes": [
-      "e1p",
-      "ve1"
-     ],
-     "value": "{re_rep}"
-    },
-    {
-     "name": "QR1m",
-     "type": "Q",
-     "nodes": [
-      "casb_m",
-      "ns1m",
-      "e1m"
-     ],
-     "value": "2SA1036K"
-    },
-    {
-     "name": "Re1m",
-     "type": "R",
-     "nodes": [
-      "e1m",
-      "ve1"
-     ],
-     "value": "{re_rep}"
-    }
-   ],
-   "sim_only": []
-  },
-  "padding": {
-   "hardware": [
-    {
-     "name": "Cpadb",
-     "type": "C",
-     "nodes": [
-      "padb_base",
-      "0"
-     ],
-     "value": "100u"
-    },
-    {
-     "name": "Mpad_p",
-     "type": "M",
-     "nodes": [
-      "bus_plus",
-      "padb_base",
-      "padb_ep",
-      "padb_ep"
-     ],
-     "value": "Si1555DL_N"
-    },
-    {
-     "name": "Rpad_p",
-     "type": "R",
-     "nodes": [
-      "padb_ep",
-      "vee15"
-     ],
-     "value": "286"
-    },
-    {
-     "name": "Mpad_m",
-     "type": "M",
-     "nodes": [
-      "bus_minus",
-      "padb_base",
-      "padb_em",
-      "padb_em"
-     ],
-     "value": "Si1555DL_N"
-    },
-    {
-     "name": "Rpad_m",
-     "type": "R",
-     "nodes": [
-      "padb_em",
-      "vee15"
-     ],
-     "value": "286"
-    }
-   ],
-   "sim_only": []
-  },
-  "bus": {
-   "hardware": [
-    {
-     "name": "R_bleed_plus",
-     "type": "R",
-     "nodes": [
-      "bus_plus",
-      "0"
-     ],
-     "value": "910"
-    },
-    {
-     "name": "C_bus_p",
-     "type": "C",
-     "nodes": [
-      "bus_plus",
-      "0"
-     ],
-     "value": "{cbus}"
-    },
-    {
-     "name": "C_bus_m",
-     "type": "C",
-     "nodes": [
-      "bus_minus",
-      "0"
-     ],
-     "value": "{cbus}"
-    },
-    {
-     "name": "R_bleed_minus",
-     "type": "R",
-     "nodes": [
-      "bus_minus",
-      "0"
-     ],
-     "value": "910"
-    }
-   ],
-   "sim_only": []
-  },
-  "reference": {
-   "hardware": [
-    {
-     "name": "R_bias",
-     "type": "R",
-     "nodes": [
-      "vref",
-      "q4_base"
-     ],
-     "value": "100"
-    },
-    {
-     "name": "C_q4",
-     "type": "C",
-     "nodes": [
-      "q4_base",
-      "0"
-     ],
-     "value": "220u"
-    }
-   ],
-   "sim_only": []
-  },
   "cell_drive": {
-   "hardware": [],
+   "hardware": [
+    {
+     "name": "ISOk",
+     "type": "X",
+     "part": "ISO6760FDWR",
+     "nodes": [
+      "selN_fpga",
+      "dN",
+      "vdd_fpga",
+      "vcc_ff",
+      "0"
+     ],
+     "value": "unit n of 6-ch isolator, 11 pkgs/ch (64 D + UNMUTE_EN + 1 spare)",
+     "pins": [
+      "IN",
+      "OUT",
+      "VDD1",
+      "VDD2",
+      "GND"
+     ]
+    }
+   ],
    "sim_only": [
     {
      "name": "Vpwa",
@@ -967,6 +603,80 @@
      "value": "1Meg"
     }
    ]
+  },
+  "retimer": {
+   "hardware": [
+    {
+     "name": "U3pp",
+     "type": "X",
+     "part": "SN74LVC374A",
+     "value": "power unit of octal FF pkg pp=1..16: VCC->vcc_ff GND->0 OE->0 CLK->cell_clk",
+     "nodes": [
+      "vcc_ff",
+      "cell_clk",
+      "0"
+     ],
+     "pins": [
+      "VCC",
+      "CLK",
+      "GND"
+     ]
+    },
+    {
+     "name": "U4qq",
+     "type": "X",
+     "part": "SN74LVC2G04",
+     "value": "power unit of dual-inv pkg qq=1..32",
+     "nodes": [
+      "vcc_ff",
+      "0"
+     ],
+     "pins": [
+      "VCC",
+      "GND"
+     ]
+    },
+    {
+     "name": "FBff",
+     "type": "FB",
+     "nodes": [
+      "vref_dac",
+      "vcc_ff"
+     ],
+     "value": "BLM18PG601SN1D per-package rail isolation x16"
+    },
+    {
+     "name": "Cff",
+     "type": "C",
+     "nodes": [
+      "vcc_ff",
+      "0"
+     ],
+     "value": "100n per-package decoupling x16"
+    }
+   ],
+   "sim_only": []
+  },
+  "moat": {
+   "hardware": [
+    {
+     "name": "ISOmm",
+     "type": "X",
+     "part": "ISO6760FDWR",
+     "value": "6-ch isolator pkg mm=1..22 (11/ch): FPGA-side VDD=1V8/gnd_fpga, analog-side VDD=vcc_ff; 64 sel + UNMUTE_EN + spare per channel",
+     "nodes": [
+      "sel_fpga",
+      "d",
+      "0"
+     ],
+     "pins": [
+      "IN",
+      "OUT",
+      "GND"
+     ]
+    }
+   ],
+   "sim_only": []
   }
  },
  "notes": {
@@ -978,15 +688,39 @@
   "cell": "10R base stoppers"
  },
  "interface_nets": [
-  "bsN1d",
-  "bsN2d",
-  "qN",
-  "qbN",
-  "v_vg"
+  "dN",
+  "dinN",
+  "q_pN",
+  "q_mN",
+  "cas_p",
+  "cas_m",
+  "col_p",
+  "col_m",
+  "out_p",
+  "out_m",
+  "v_vg",
+  "vref_dac",
+  "vcc_ff",
+  "cell_clk",
+  "selN"
  ],
  "dead_nets": [
   "vcc15",
   "vfr2",
-  "vp8"
+  "vp8",
+  "bsN1",
+  "bsN2",
+  "q4_base",
+  "ns1p",
+  "ns1m",
+  "casb2",
+  "padb_base",
+  "padb_ep",
+  "v_roff",
+  "bus_plus",
+  "bus_minus",
+  "vfr",
+  "ve1",
+  "vb1"
  ]
 }

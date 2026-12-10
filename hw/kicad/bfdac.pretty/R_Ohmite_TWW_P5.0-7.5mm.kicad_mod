@@ -8,6 +8,6 @@
   (fp_rect (start -10.3 -6.8) (end 10.3 6.8) (stroke (width 0.05) (type default)) (fill none) (layer "F.CrtYd"))
   (fp_rect (start -10.12 -6.62) (end 10.12 6.62) (stroke (width 0.12) (type default)) (fill none) (layer "F.SilkS"))
   (fp_text user "${REFERENCE}" (at 0 0 0) (layer "F.Fab") (effects (font (size 1.27 1.27))))
-  (pad "1" thru_hole oval (at -3.125 0) (size 3.65 2.4) (drill oval 2.45 1.2) (layers "*.Cu" "*.Mask") (uuid "019d9907-b10b-439c-b2ed-8306cbc51bcf"))
-  (pad "2" thru_hole oval (at 3.125 0) (size 3.65 2.4) (drill oval 2.45 1.2) (layers "*.Cu" "*.Mask") (uuid "c77f8711-465f-4278-a59d-dfa6301704bf"))
+  (pad "1" thru_hole oval (at -3.125 0) (size 3.65 2.4) (drill oval 2.45 1.2) (layers "*.Cu" "*.Mask") (uuid "4f51c42f-ff4b-46eb-86a6-63c4f1949b49"))
+  (pad "2" thru_hole oval (at 3.125 0) (size 3.65 2.4) (drill oval 2.45 1.2) (layers "*.Cu" "*.Mask") (uuid "817f3717-c1d9-48e2-96d2-7eb9c60ef764"))
 )

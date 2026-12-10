@@ -40,7 +40,7 @@ def deck_partition(ref, refmap, sfx=""):
             kref = m["refs"][n]
             pm = (pmap[n] if isinstance(pmap, list) else pmap) or {}
             nodes = [x.replace("N", str(n + 1), 1) if "N" in x and x != "0" else x for x in e["nodes"]]
-            for i, pin in enumerate(pin_order(e["type"])):
+            for i, pin in enumerate(pin_order(e)):
                 if pin in m["pins"]:
                     endpoint_net[(kref, pm.get(pin, pin))] = nodes[i]
     glob = {}
@@ -50,7 +50,7 @@ def deck_partition(ref, refmap, sfx=""):
     for name, m in refmap["global" + sfx].items():
         e = glob[name]
         pm = m.get("pinmap") or {}
-        for i, pin in enumerate(pin_order(e["type"])):
+        for i, pin in enumerate(pin_order(e)):
             if pin in m["pins"]:
                 endpoint_net[(m["refs"][0], pm.get(pin, pin))] = e["nodes"][i]
     return endpoint_net
@@ -59,7 +59,10 @@ def deck_partition(ref, refmap, sfx=""):
 # feeds both Rg6 gate stoppers; the deck keeps two V-sources only because they were swept separately).
 MERGE = {"casb2_m": "casb2_p"}
 
-def pin_order(t):
+def pin_order(e):
+    t = e["type"]
+    if t == "X":
+        return e.get("pins", [])
     return {"R": ["1", "2"], "C": ["1", "2"], "L": ["1", "2"], "Q": ["C", "B", "E"], "M": ["D", "G", "S"]}[t]
 
 def main():
@@ -135,12 +138,12 @@ def main():
             print("[BRINGUP] wrong GPIO/supply", ep, net_names.get(ep), "expected", expected)
     led_rails = ("P16A", "N16A", "V8P3", "V4P3_LA", "V4P3_LB", "V4P3_LC", "V4P3_RA", "V4P3_RB",
                  "V12SOM", "V33CLK", "V33FF_L", "V33FF_R", "V33D",
-                 "V_ROFF_L", "P15A_L", "N15A_L", "VEE15_L", "VE1_L", "P5A_L", "V33RLY", "VAP_IO",
-                 "V_ROFF_R", "P15A_R", "N15A_R", "VEE15_R", "VE1_R", "P5A_R")
+                 "VREF_DAC_L", "P15A_L", "N15A_L", "V33RLY", "VAP_IO",
+                 "VREF_DAC_R", "P15A_R", "N15A_R")
     led_resistors = ("28.7k", "28.7k", "13k", "4.99k", "4.99k", "4.99k", "4.99k", "4.99k",
                      "20.5k", "3.01k", "3.01k", "3.01k", "3.01k",
-                     "26.7k", "26.7k", "26.7k", "26.7k", "10.7k", "3.01k", "3.01k", "3.01k",
-                     "26.7k", "26.7k", "26.7k", "26.7k", "10.7k", "3.01k")
+                     "3.01k", "26.7k", "26.7k", "3.01k", "3.01k",
+                     "3.01k", "26.7k", "26.7k")
     for i, rail in enumerate(led_rails):
         resistor, led = "R%d" % (9000 + i), "D%d" % (9000 + i)
         negative = rail.startswith(("N", "VEE"))
@@ -161,7 +164,7 @@ def main():
         if values.get(refdes) != expected:
             errs += 1
             print("[BRINGUP] wrong 500uA LED driver resistor", refdes, values.get(refdes))
-    print("[BRINGUP] checked 16 GPIO/supply endpoints, 27 direct rail indicators and 500uA resistor/driver values")
+    print("[BRINGUP] checked 16 GPIO/supply endpoints, 21 direct rail indicators and 500uA resistor/driver values")
     unmapped_refs = sorted({r for r, _ in kpart if r not in {e[0] for e in all_mapped}})
     extra = [r for r in unmapped_refs if not r.startswith("#")]
     incell = [r for r in extra if len(r) > 4 and r[-4:].isdigit()]

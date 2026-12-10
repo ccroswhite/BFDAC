@@ -1,5 +1,42 @@
 # BFDAC Progress Notes — RTL + Analog Converter
-_Last updated: 2026-10-07 (STEP 10: SoM carrier + control-plane sheets; all 8 ACVU13P connectors mapped)_
+_Last updated: 2026-12-14 (RESCELL PIVOT ratified: 2x D-FF per cell, ISO6760 moat, pi-filter locked at 680 nH)_
+
+## RESCELL PIVOT — TEAM-APPROVED 2026-12-14
+Cascode/BJT cell struck -> **2x D-FF per cell**: `sel -> FF1.D` direct, `sel -> SN74LVC2G04 inverter -> FF2.D`
+(both FFs are units of the SAME SN74LVC374A package = ~30 ps leg matching, inverter jitter pre-clock-domain =
+invisible). `Q_p -> Rp 2.2k -> cas_p`, `Q_m -> Rm 2.2k -> cas_m`. 4 cells per 374A pkg (constant conductance
+per pkg) -> 16 pkgs/ch; inverter pkgs at the 374A D-pin edge, powered off the same per-pkg ferrite island.
+- FROZEN PARTS (per channel / board): SN74LVC374ARGYR x16/x32 (4 cells/pkg, U1301-16/U2301-16);
+  SN74LVC2G04DRLR x32/x64 (2 pkgs per FF pkg, U1401-32/U2401-32); RG1608P-222-B-T5 2.2k x128/x256 (+2 R_ld);
+  ISO6760FDWR x11/x22 (64 sel + UNMUTE_EN + 1 spare per ch, U440-450 L / U451-461 R; F = fail-safe-low:
+  unpowered -> muted for UNMUTE_EN, harmless idle-low for sel). V_VG = V_REF_DAC/2 via ACASA1002U1002P1AT
+  10k/10k (0.05% ratio) -> U903-A OPA1612 buffer. V_REF_DAC = U912 LT3045 3.3 V (V8P3 input) for the
+  FF/INV islands; ISO6760 VDD2 = V33FF_x (iso transition current stays OFF the reference rail, user ruling).
+- CLOCK: 64 loads -> 16 (one per 374A pkg). STRUCK 6 leaf LMK1C1108 per channel (U306-311 L, U332-337 R)
+  + dead 33R; root U302/U303 + 2 leaves remain -> MCLK01..16 / MCLKR01..16 (pkg clock on CORE, global net).
+- MOAT: new `GND_FPGA` island - ISO6760 primary-side ground + ALL J4 connector ground pins partition onto it
+  (user ruling). UNMUTE_EN crosses the moat: U602 (V18/GND_FPGA) -> iso -> UNMUTE_EN_A (analog) -> U601/U603.
+- STRUCK with the cascode plant: Si1555DL M5/M6, 2SA1036K QR, DMMT5551, THAT300 quads, replica-FF, padding
+  mirrors, bus bleeders, R_bias/C_q4, CASB2/VFR/VCM/VE1/VB1/PADB servos + their LDOs (U906 VE1, U908 P5A,
+  U911 VEE15), R_off strings + V_ROFF LDO (U685), 16x AXC8T245. REF5F chain (U901/U902-A) kept stuffed -
+  REVIEW ITEM (no rescell consumer).
+- IV: R_f 270 -> 183 (RG3216N-1830), C_f 1.3n -> 1.9n (E24 nearest to 1.93n sim), R_ld 2.2k across diffout.
+- PI-FILTER LOCKED 680 nH air-core (team data vote vs 10 uH/389 ns): -20.4 dB slam rejection @6.144 MHz for
+  ~0.14 deg @20 kHz, 5% LC mismatch CMRR -78 dB class (vs -52 dB at 2 deg), no ferrite HD3 (u_r=1); the sr
+  variant's extra +3.6 dB rejection is shunted by R_damp anyway. Parts: LQW2BASR68J00L (unshielded air-core)
+  + GRM2165C1H153JA01D 15n + TNPW060327R0FEEA 27R + GRM1885C1H222JA01D 2.2n + TNPW060315R0FEEA/GRM1885C1H102JA01D snubber.
+- 131GRX FULL RUN (16384 per, 2.67 ms, 32 ks solver): LS-fit at the EXACT tone f0=1031.25 Hz
+  (coherent bin 11 of the 65536-word capture, NON-integer over the 16384 sim window -> any
+  integer-bin FFT/LS analysis manufactures "harmonics" from fundamental leakage). Real numbers:
+  analog HD2 -115.0 dBc (== D1 gate, zero margin), HD3 -130.5, HD4 -122.2, HD5 -131.4, HD6 -121.4,
+  HD7 -124.7, HD8 -133.2 -> D1 MET at -1.0 dBFS (fund = 24.955 codes). Ideal popcount ref shows
+  -104..-109 = fit floor of the integer-quantized reference (resid 0.645 codes vs analog 0.188),
+  not real stream distortion. **RETRACTION: the earlier "-82 dBc HD2 floor in the RTL/gate-train
+  kernel" and the "-30 dBc ideal HD2" readings were both mis-binned-analysis artifacts - no RTL
+  HD2/HD3 defect exists. Any analysis on this stimulus must fit at f0 = bin11*Fs/65536, not an
+  integer bin of the decimated window.** delay()-B-source OOM fixed (RC-skew replacement) - RAM flat.
+- Verified: gen_kicad.py regen + kicad_xcheck PASS (674 endpoints/ch), bom.md regenerated (217 line items).
+
 
 ## ACCEPTANCE SPEC - RATIFIED 2026-09-23 (user: "lock in the design")
 Goal: a noise floor beyond the dCS Vivaldi APEX (spec better than -113 dB0,

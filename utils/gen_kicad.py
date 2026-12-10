@@ -15,7 +15,7 @@ global labels, per-cell interface nets are hierarchical pins.  This is a
 netlist-correct capture meant for review + layout hand-off; cosmetic
 re-arrangement is done in eeschema afterwards.
 """
-import json, os, re, uuid, sys
+import json, os, re, uuid, sys, datetime
 from copy import deepcopy
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -252,7 +252,7 @@ def conn_nets(J, used, c, G, GND):
             if lab.startswith("CF_"):
                 nets[p] = ("L", lab)
             elif lab.startswith("DAT"):
-                nets[p] = G(lab + "_1V8")      # LVCMOS18 leg -> XLAT sheet (SN74AXC8T245) -> DATnn at 3.3 V -> cell D
+                nets[p] = G(lab + "_1V8")      # LVCMOS18 leg -> XLAT sheet (ISO6760 moat) -> DATnn at 3.3 V -> cell D
             elif lab.startswith("VCCIO_") or lab.startswith("VCCO_"):
                 nets[p] = G("v18")          # ACKU15S: SoM-generated bank VCCOs supply carrier V18 (+12 V is the only carrier feed)
             elif lab == "+12V":
@@ -314,6 +314,21 @@ def _sodimm200_symbol_units():
                          str(unit_idx * 40 + col), str(unit_idx * 40 + col))
         units.append('\n\t(symbol "%s_%d_1"%s\n\t)' % ("VARSOM_SODIMM200", unit_idx + 1, body))
     return "".join(units)
+
+def _clone_symbol(newname, src_libid, footprint, datasheet, descr, ref="U"):
+    """Clone a stock-lib symbol (all units' graphics + pins) under a project-local name,
+    for parts absent from the KiCad libs (e.g. OPA2192IDR cloned from OPA1656ID)."""
+    base, pins = get_symbol(src_libid)
+    units = []
+    for sub in (c for c in base if isinstance(c, list) and c[0] == "symbol"):
+        uid = int(sub[1].strip('"').rsplit("_", 2)[1])
+        body = "".join("\n\t\t" + dump(c, 2) for c in sub[2:]
+                       if not (isinstance(c, list) and c and c[0] == "pin"))
+        for p in pins:
+            if p["unit"] == uid:
+                body += _pin(p["etype"], p["x"], p["y"], int(p["ang"]), p["name"], p["num"])
+        units.append('\n\t(symbol "%s_%d_1"%s\n\t)' % (newname, uid, body))
+    return _sym(newname, "".join(units), footprint, datasheet, descr, ref)
 
 def _sodimm200_symbol():
     return _sym("VARSOM_SODIMM200", _sodimm200_symbol_units(), FP["SODIMM200"],
@@ -395,6 +410,30 @@ def write_local_lib():
                      + [("12", "GND", "power_in"), ("13", "GND", "passive"), ("25", "PAD", "passive")],
                      [("24", "VCCB", "power_in"), ("23", "VCCB", "passive"), ("22", "~{OE}", "input")]
                      + [(str(22 - i), "B%d" % i, "bidirectional") for i in range(1, 9)])
+    # TI SN74LVC374A octal D-FF, RGY VQFN-20 - rescell retimer (2026-12-14):
+    # units 1-8 = FF (D left, Q right); unit 9 = power/control (VCC 20, GND 10, /OE 1, CLK 11).
+    # Pin map = standard '374 20-pin - ** VERIFY vs TI datasheet pin-configuration figure **
+    _DP = ["3", "4", "7", "8", "13", "14", "17", "18"]
+    _QP = ["2", "5", "6", "9", "12", "15", "16", "19"]
+    lvc374a = "".join(_box_unit("SN74LVC374A", u + 1,
+                                [(_DP[u], "D", "input")],
+                                [(_QP[u], "Q", "output")])
+                      for u in range(8))
+    lvc374a += _box_unit("SN74LVC374A", 9,
+                         [("1", "~{OE}", "input"), ("11", "CLK", "input")],
+                         [("20", "VCC", "power_in"), ("10", "GND", "power_in")])
+    # TI SN74LVC2G04 dual inverter, SOT-563 DRL - rescell FF2.D inverter (2 pkgs per 374A):
+    # units 1-2 = inv (A/Y = 1/6, 3/4); unit 3 = power (VCC 5, GND 2) - ** VERIFY **
+    lvc2g04 = (_box_unit("SN74LVC2G04", 1, [("1", "A", "input")], [("6", "Y", "output")])
+               + _box_unit("SN74LVC2G04", 2, [("3", "A", "input")], [("4", "Y", "output")])
+               + _box_unit("SN74LVC2G04", 3, [("2", "GND", "power_in")], [("5", "VCC", "power_in")]))
+    # TI ISO6760FDWR 6/0 digital isolator, SOIC-16W DW - FPGA->analog data moat (rescell):
+    # 1 VDD1, 2-7 IN1..IN6, 8 GND1, 9 GND2, 10-15 OUT1..OUT6, 16 VDD2 - ** VERIFY vs datasheet **
+    iso6760 = _box_unit("ISO6760", 1,
+                        [("1", "VDD1", "power_in"), ("8", "GND1", "power_in")]
+                        + [(str(1 + i), "IN%d" % i, "input") for i in range(1, 7)],
+                        [("16", "VDD2", "power_in"), ("9", "GND2", "power_in")]
+                        + [(str(9 + i), "OUT%d" % i, "output") for i in range(1, 7)])
     # TI TMP117 (WSON-6 DRV): 1 SCL 2 GND 3 ALERT 4 ADD0 5 V+ 6 SDA  - VERIFIED SNOSD82D (thermal pad floating)
     tmp117 = _box_unit("TMP117", 1,
                        [("5", "V+", "power_in"), ("1", "SCL", "input"), ("6", "SDA", "bidirectional"), ("2", "GND", "power_in")],
@@ -623,7 +662,13 @@ def write_local_lib():
            + _sym("MAX22444", max22444, FP["ADI_WSOIC16"], "https://www.analog.com/media/en/technical-documentation/data-sheets/max22444-max22446.pdf",
                   "ADI MAX22444 quad digital isolator 4/0, 1.71-5.5 V per side, W SOIC-16 (bom 21: AP reset -> FPGA + 3 spare); pin map verified 2026-10-10", ref="U")
            + _sym("SN74AXC8T245", axc8, FP["TI_RGY24"], "https://www.ti.com/lit/ds/symlink/sn74axc8t245.pdf",
-                  "TI SN74AXC8T245 octal 0.65-3.6 V dual-supply translator, VQFN-24 RHL (3.5x5.5, 0.5 mm, EP) - user ruling 2026-10-10 (VQFN over TSSOP); DIR1/DIR2 high = A->B; pin map verified against datasheet Fig. 4-2 2026-10-10", ref="U")
+                  "TI SN74AXC8T245 octal 0.65-3.6 V dual-supply translator, VQFN-24 RHL (3.5x5.5, 0.5 mm, EP) - user ruling 2026-10-10 (VQFN over TSSOP); DIR1/DIR2 high = A->B; pin map verified against datasheet Fig. 4-2 2026-10-10 ** STRUCK 2026-12-14: rescell moat replaces all 16 with ISO6760 isolators **", ref="U")
+           + _sym("SN74LVC374A", lvc374a, FP["TI_RGY20"], "https://www.ti.com/lit/ds/symlink/sn74lvc374a.pdf",
+                  "TI SN74LVC374A octal D-FF, VQFN-20 RGY - rescell retimer (user ruling 2026-12-14: 2 FF/cell, 4 cells/pkg, constant-conductance per pkg); units 1-8 = FF D/Q, unit 9 = VCC/GND//OE/CLK; pin map = standard '374 20-pin ** VERIFY **", ref="U")
+           + _sym("SN74LVC2G04", lvc2g04, FP["SOT563"], "https://www.ti.com/lit/ds/symlink/sn74lvc2g04.pdf",
+                  "TI SN74LVC2G04DRLR dual inverter, SOT-563 - rescell FF2.D inverter, 2 pkgs per 374A (user ruling 2026-12-14); units 1-2 = A/Y, unit 3 = power ** VERIFY **", ref="U")
+           + _sym("ISO6760", iso6760, FP["SOIC16W"], "https://www.ti.com/lit/ds/symlink/iso6760.pdf",
+                  "TI ISO6760FDWR 6/0 digital isolator ~50 Mbps, SOIC-16W DW - FPGA->analog data moat: 64 sel + UNMUTE_EN + spare per channel, 11 pkgs/ch (user ruling 2026-12-14); VDD1 on GND_FPGA island, VDD2 on V33FF; pin map ** VERIFY **", ref="U")
            + _sym("ISO1640", iso1640, FP["SOIC8"], "https://www.ti.com/lit/ds/symlink/iso1640.pdf",
                   "TI ISO1640 bidirectional I2C isolator, SOIC-8 D (bom 20); pin map verified SLLSFC2D 2026-10-08. Supply: side 1 3.0-5.5 V, side 2 2.25-5.5 V (NOT 1.8 V capable)", ref="U")
            + _sym("TMP117", tmp117, FP["WSON6"], "https://www.ti.com/lit/ds/symlink/tmp117.pdf",
@@ -690,6 +735,9 @@ def write_local_lib():
                   "Abracon ARJM11C7-502-AB-ER2-T 1000Base-T MagJack RJ45, tab-down EMI fingers, green+yellow LEDs, integrated Bob-Smith (RULED 2026-11-20, user); pin map = vendor CAD symbol + ds 502 schematic: P1-10 PHY TD/CT (CTs NC), P11-14 LED A/K, MH3/MH4 shield", ref="J")
            + _sym("QSPI_FLASH", qspi, FP["SOIC8W"], "",
                   "3 V SPI/QSPI NOR flash, SOIC-8 208mil (RULED IS25LP016D-JBLE; std JEDEC package, std pinout); XMOS boot via SFDP", ref="U")
+           + _clone_symbol("OPA2192IDR", "Amplifier_Operational:OPA1656ID", FP["SOIC8"],
+                           "https://www.ti.com/lit/ds/symlink/opa2192.pdf",
+                           "TI OPA2192IDR dual 36 V CMOS op-amp, 5 uV typ Vos / 0.2 uV-C, 5 pA Ib, SOIC-8 - IV sheet split-axis servo U616 (bom 4). Graphics/pins cloned from OPA1656ID (same standard SOIC-8 dual pinout; stock KiCad lib has no OPA2192)", ref="U")
            + "\n)\n")
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, LOCALLIB + ".kicad_sym"), "w", encoding="utf-8") as f:
@@ -1021,6 +1069,28 @@ def write_local_footprints():
     # body 18 x 31 mm footprint, ~29.6 mm tall, O0.8 mm pins; winding A pins 1-2, winding B pins 3-4
     _tht_fp("Common_Mode_Choke_Schaffner_RN222", "Schaffner RN222 CM line choke, 15x12.5mm pin grid, 18x31mm body",
             [("3", -7.5, -6.25), ("4", 7.5, -6.25), ("1", -7.5, 6.25), ("2", 7.5, 6.25)], 18.0, 31.0, drill=1.1, pw=2.5)
+    # Coilcraft 2929SQ-501GEC air-core spring inductor (L_iso, pi-filter 500 nH): body 14.05 x 7.49 x 7.24 mm,
+    # pads 2.29 x 8.26 mm on 12.8 mm centers (Coilcraft Doc 720-2). UNSHIELDED - layout rules in descr.
+    _sq = ['(footprint "Coilcraft_2929SQ-501_14x7.5mm" (version 20240108) (generator "gen_kicad") (generator_version "1")',
+           '  (layer "F.Cu")',
+           '  (descr "Coilcraft 2929SQ-501GEC square air-core spring inductor, 500 nH 2%, DCR 16.5 mOhm, Irms 4.3 A, SRF 490 MHz; body 14.05x7.49x7.24 mm, pads 2.29x8.26 mm on 12.8 mm centers (Doc 720-2). UNSHIELDED AIR CORE - keep >=10 mm from other inductors, mount the p/m coil pair (L91/L92 or L151/L152) 90 deg orthogonal and >= 10 mm apart WITHIN each mono channel (L<->R separation is guaranteed by the dual-mono block layout); clear of PSU magnetics and clock loops; void copper pours/planes under the coil body; keep C_col1/C_col2 filter caps >= 5 mm from the coil ends AND oriented 90 deg to the coil axis to avoid field coupling.")',
+           '  (tags "Coilcraft 2929SQ air core inductor 500nH")',
+           '  (attr smd)',
+           '  (property "Reference" "REF**" (at 0 -5.6 0) (layer "F.SilkS") (uuid "%s") (effects (font (size 1 1) (thickness 0.15))))' % U(),
+           '  (property "Value" "2929SQ-501GEC" (at 0 5.6 0) (layer "F.Fab") (uuid "%s") (effects (font (size 1 1) (thickness 0.15))))' % U(),
+           '  (property "Datasheet" "https://www.coilcraft.com/getmedia/a4eed406-a97e-4630-9d8e-771bb470867f/1515sq.pdf" (at 0 0 0) (layer "F.Fab") hide (uuid "%s") (effects (font (size 1 1) (thickness 0.15))))' % U(),
+           '  (property "Description" "" (at 0 0 0) (layer "F.Fab") hide (uuid "%s") (effects (font (size 1 1) (thickness 0.15))))' % U(),
+           '  (fp_rect (start -7.025 -3.745) (end 7.025 3.745) (stroke (width 0.1) (type default)) (fill none) (layer "F.Fab") (uuid "%s"))' % U(),
+           '  (fp_rect (start -7.150 -3.900) (end 7.150 3.900) (stroke (width 0.12) (type default)) (fill none) (layer "F.SilkS") (uuid "%s"))' % U(),
+           '  (fp_circle (center -8.000 4.150) (end -7.850 4.150) (stroke (width 0.12) (type default)) (fill solid) (layer "F.SilkS") (uuid "%s"))' % U(),
+           '  (fp_rect (start -8.100 -4.300) (end 8.100 4.300) (stroke (width 0.05) (type default)) (fill none) (layer "F.CrtYd") (uuid "%s"))' % U(),
+           '  (fp_text user "${REFERENCE}" (at 0 0 0) (layer "F.Fab") (uuid "%s") (effects (font (size 0.8 0.8) (thickness 0.12))))' % U()]
+    for num, x in (("1", -6.400), ("2", 6.400)):
+        _sq.append('  (pad "%s" smd roundrect (at %.3f 0) (size 2.29 8.26) (layers "F.Cu" "F.Paste" "F.Mask") (roundrect_rratio 0.1) (uuid "%s"))'
+                   % (num, x, U()))
+    _sq.append(')')
+    with open(os.path.join(d, "Coilcraft_2929SQ-501_14x7.5mm.kicad_mod"), "w", encoding="utf-8") as f:
+        f.write("\n".join(_sq) + "\n")
     # Ohmite TWW ceramic-housed radial wirewound (R900 soft-start), datasheet twm-tww-series.pdf:
     # 10 W = 12.5 x 9 mm body, 50 mm tall, 20 AWG round leads at 5 mm (leads NOT centred on the body);
     # 15/20 W = 20 x 13 mm body, flat 0.5/0.4 mm leads at 7.5 +-1 mm, centred. Slotted pads span both
@@ -1550,7 +1620,8 @@ class Sheet:
     def write(self, root=False):
         hdr = ['(kicad_sch (version %s) (generator "eeschema") (generator_version "9.0") (uuid "%s") (paper "%s")'
                % (VERSION, self.uuid, self.paper),
-               '(title_block (title "%s") (date "2026-09-26") (rev "A0") (company "BFDAC") (comment 1 "Locked plant = bfdac_cosim112.cir; generated by utils/gen_kicad.py"))' % self.title]
+               '(title_block (title "%s") (date "%s") (rev "A1") (company "BFDAC") (comment 1 "Rev B dual-stage plant; generated by utils/gen_kicad.py"))'
+               % (self.title, datetime.date.today().isoformat())]
         libs = "(lib_symbols\n" + "\n".join(dump(s, 1) for s in self.libsyms.values()) + "\n)"
         body = "\n".join(self.items)
         tail = ['(sheet_instances (path "/" (page "1")))' if root else "",
@@ -1575,7 +1646,7 @@ def val(v, params):
 # ---------------------------------------------------------------- parts (CELL sheet pass, 2026-09-28)
 FP = dict(R0402="Resistor_SMD:R_0402_1005Metric", R0603="Resistor_SMD:R_0603_1608Metric",
           C0402="Capacitor_SMD:C_0402_1005Metric", L0603="Inductor_SMD:L_0603_1608Metric",
-          L0805="Inductor_SMD:L_0805_2012Metric",
+          L0805="Inductor_SMD:L_0805_2012Metric", SQ2929="bfdac:Coilcraft_2929SQ-501_14x7.5mm",
           SOT23_6="Package_TO_SOT_SMD:SOT-23-6", SOT23_5="Package_TO_SOT_SMD:SOT-23-5", SOT363="Package_TO_SOT_SMD:SOT-363_SC-70-6",
           VSSOP8="Package_SO:VSSOP-8_2.3x2mm_P0.5mm",
           DQE8="bfdac:TI_DQE_X2SON-8_1.4x1.0mm_P0.35mm",
@@ -1646,6 +1717,8 @@ FP = dict(R0402="Resistor_SMD:R_0402_1005Metric", R0603="Resistor_SMD:R_0603_160
           USBC="Connector_USB:USB_C_Receptacle_GCT_USB4085",
           SOT583_8="Package_TO_SOT_SMD:SOT-583-8",
           DQA10="bfdac:TI_DQA0010A_USON-10",
+          TI_RGY20="Package_DFN_QFN:Texas_RGY_R-PVQFN-N20_EP2.05x3.05mm",
+          SOT563="Package_TO_SOT_SMD:SOT-563",
           ARJM11="bfdac:Abracon_ARJM11C7-502",
           LXAL4020="Inductor_SMD:L_Coilcraft_XAL4020-XXX",
           DDA8EP="Package_SO:SOIC-8-1EP_3.9x4.9mm_P1.27mm_EP2.95x4.9mm_Mask2.71x3.4mm_ThermalVias",
@@ -1668,7 +1741,8 @@ def precision_r(value, code):
     if r <= 274e3:
         return "RG1608N-%s-W-T1" % code, "Susumu RG1608N 0.05 % 10 ppm"
     # RG1608 W/B grade ends at 274k (475k is the RG2012 limit); no 0.05 % part exists at these values (user 2026-11-30)
-    te = {442e3: ("RP73D1J442KBTDF", "TE RP73 0.1 % 15 ppm 0.1 W"),
+    te = {332e3: ("RP73D1J332KBTDF", "TE RP73 0.1 % 15 ppm 0.1 W"),
+          442e3: ("RP73D1J442KBTDF", "TE RP73 0.1 % 15 ppm 0.1 W"),
           475e3: ("RN73C1J475KBTD", "TE RN73 0.1 % 1/16 W"),
           499e3: ("RN73C1J499KBTD", "TE RN73 0.1 % 1/16 W")}
     return te[r]
@@ -1676,17 +1750,14 @@ def precision_r(value, code):
 # PACKAGE POLICY (user 2026-10-08 23:51): 0603 is the default; 0402 ONLY out of necessity.  The only 0402 positions are the
 # per-cell parts below (128 cells x 7 passives: array area + the FF-pin decoupling / base-stopper loop length).  Revisit
 # once the cell layout is drawn - if the pitch is set by the SOIC-14 / DQE X2SON-8 anyway, rs/rp can grow to 0603 for free.
-CELL_PARTS = {   # key: (value, footprint, MPN, description)
-    "ff":   ("SN74LVC1G74", FP["DQE8"], "SN74LVC1G74DQER", "RTZ reclock D-FF, true Q/Qb, one per cell; DQE X2SON-8 pin map per TI datasheet Fig. 5-2; bom 1.2"),
-    "fb":   ("120R@100MHz", FP["L0603"], "BLM18PG121SN1D", "per-FF 3.3 V rail isolation bead (bom 1.2 L/C4xx)"),
-    "cff":  ("100n", FP["C0402"], "GRM155R71C104KA88D", "FF local decoupling, X7R 16 V (0402 by necessity: shortest loop at the FF VCC pin, x128)"),
-    "rs":   ("1.35k", FP["R0402"], "TNPW04021K35FEEA", "base series rs, thin film 1 % (bom 1.2 R43x) (0402 by necessity: cell array area, x256)"),
-    "rp":   ("301", FP["R0402"], "TNPW0402301RFEEA", "base shunt rp to VCM, thin film 1 % (bom 1.2 R44x) (0402 by necessity: cell array area, x256)"),
-    "rstop": ("10", FP["R0402"], "TNPW040210R0FEEA", "base stopper, thin film 1 % (bom 2 Rs1/Rs2) (0402 by necessity: sits on the base pin, x256)"),
-    "rt":   ("750", FP["R0603"], "RG1608N-7500-W-T1", "tail set resistor, Susumu RG1608N 0.05 % 10 ppm (bom 2 Rt; was RG1608P 0.1 %, best-tolerance ruling 2026-10-08)"),
-    "rsum": ("10k", FP["R0603"], "RG1608N-1002-W-T1", "replica-ff sum resistor Rr1, Susumu RG1608N 0.05 % 10 ppm (bom 3; was 0.1 %)"),
-    "pair": ("DMMT5551", FP["SOT363"], "DMMT5551-7", "same-die matched NPN steering pair (bom 2 Q1a/Q1b)"),
-    "tail": ("THAT300", FP["SOIC14"], "300S14-U", "tail transistor, 1/4 of a THAT300 quad shared by 4 adjacent cells (bom 2 Q4)"),
+CELL_PARTS = {   # key: (value, footprint, MPN, description) -- RESCCELL pivot 2026-12-14:
+    # 2x D-FF per cell (FF2 D via inverter, ~30 ps p/m leg matching), sel -> FF1.D, sel -> INV -> FF2.D;
+    # Q_p -> R -> cas_p, Q_m -> R -> cas_m. THAT300/DMMT5551/Si1553CDL/base network all struck.
+    "ff8":  ("SN74LVC374A", FP["TI_RGY20"], "SN74LVC374ARGYR", "octal D-FF, 4 cells/pkg (cell n: FFs 2j+1/2j+2, j=(n-1)%4), VQFN-20 RGY (same family as the old AXC8T245 RHL); OE->GND, VCC = pkg ferrite island on CORE; pin map = standard '374 20-pin (VERIFY vs TI datasheet Figure)"),
+    "inv2": ("SN74LVC2G04", FP["SOT563"], "SN74LVC2G04DRLR", "dual inverter, 2 cells/pkg (inverts sel -> FF2.D); SOT-563 DRL placed at the 374A D-pin edge; VCC = V33FF_x (2026-12-15: moved off host FF pkg island - sel-correlated switching must not ride V_REF_DAC); pin map = standard LVC2G04 (VERIFY)"),
+    "rcell": ("2.2k", FP["R0603"], "RG1608P-222-B-T5", "cell resistor, Susumu RG1608P-B 0.1 % 15 ppm 0603 0.1 W (user ruling 2026-12-14; 1/6 cost of RG2012L-222)"),
+    "fb":   ("600R@100MHz", FP["L0603"], "BLM18PG601SN1D", "per-PACKAGE V_REF_DAC->VCC_FF ferrite island: 1 per 374A pkg feeding the pkg + its 2x 2G04 (bom: 16/ch)"),
+    "cff":  ("100n", FP["C0603"], "GRM188R71C104KA01D", "per-PACKAGE decoupling at the FF/INV VCC island (0603: array pitch now set by RGY-20, no 0402 necessity)"),
 }
 CORE_PARTS = {  # CORE sheet pass 2026-09-28 (bom 3)
     "nmos": ("Si1553CDL", FP["SOT363"], "Si1553CDL-T1-GE3", "Vishay complementary pair (SC-70-6, same pinout as the obsolete Si1555DL; user 2026-11-30), N half used; P half (unit B) tied to GND"),
@@ -1718,9 +1789,9 @@ FPGA_PARTS = {  # FPGA interface + clock tree sheet, 2026-09-28 (bom 1.1 / 1.3)
     "flash": ("MX66UM2G45G", FP["MACBGA24"], "MX66UM2G45GXRI00", "Macronix 2 Gb 1.8 V serial NOR coefficient store (x1 SPI / x8 OPI); 4 devices, 4 CS = 8 Gb nominal; x1 FAST READ4B 0Ch at 100 MHz with 8 dummy clocks; same 24-ball land pattern and command family as the 1-Gb MX66UM1G45GXDI00; exact Macronix pin map wired per datasheet"),
     "rpu18": ("10k", FP["R0603"], "CRCW060310K0FKEA", "flash CS# pull-up to V18 (deselected while the FPGA configures)"),
     "cdec18": ("100n", FP["C0603"], "GRM188R71C104KA01D", "Macronix VCC or VCCQ decoupling, one per supply-pin group (two per device)"),
-    "axc8":   ("SN74AXC8T245", FP["TI_RGY24"], "SN74AXC8T245RHLR", "octal 1.8->3.3 V translator, DIR1/DIR2 = VCCA (A->B), /OE = GND, PAD to GND; 8 per channel, placed at the SoM connectors (FPGA side); A on V18 (SoM VCCIO), B on V33FF (bom 1.2 U440-U455, VQFN ruled 2026-10-10)"),
-    "cxa":    ("100n", FP["C0603"], "GRM188R71C104KA01D", "AXC8T245 VCCA decoupling, one per device"),
-    "cxb":    ("100n", FP["C0603"], "GRM188R71C104KA01D", "AXC8T245 VCCB decoupling, one per device (island side of the bead)"),
+    "iso6760": ("ISO6760", FP["SOIC16W"], "ISO6760FDWR", "6/0 digital isolator ~50 Mbps, SOIC-16W DW, F variant = fail-safe LOW outputs; 11 per channel (64 sel + UNMUTE_EN + spare): VDD1/GND1 on the GND_FPGA island + V18 (SoM), VDD2/GND2 on analog GND + V33FF_x (rescell moat, ruled 2026-12-14 - replaces 16 x SN74AXC8T245; translates 1.8 V <-> 3.3 V natively); pin map VERIFY vs TI datasheet"),
+    "cxa":    ("100n", FP["C0603"], "GRM188R71C104KA01D", "ISO6760 VDD1 decoupling to GND_FPGA, one per device"),
+    "cxb":    ("100n", FP["C0603"], "GRM188R71C104KA01D", "ISO6760 VDD2 decoupling to analog GND, one per device"),
     "fbx":    ("120R@100MHz", FP["L0603"], "BLM18PG121SN1D", "per-octal V33FF island bead (bom 1.2 U440-U455 rule; value from the item-11 SSN deck, same part as the per-FF bead until then)"),
 }
 SOM_PARTS = {  # SoM carrier sheet: J3 power/config connector, 12 V feed, JTAG, boot straps
@@ -1849,39 +1920,48 @@ AP_PARTS = {  # AP/base-board sheet 2026-11-01 (bom 23): XMOS + isolated USB fro
 }
 OUT_PARTS = {  # output-routing sheet 2026-10-07 (bom 7): K4 mute only - level is digital, K1/K2 struck
     "k4":    ("G6K-2F-Y DC3", FP["G6K2FY"], "G6K-2F-Y DC3", "K4 line mute, Omron G6K-2F-Y 2 Form C single-side stable, 3 V coil 91 R / 33.0 mA / ~100 mW held (en-g6k p.3, verified 2026-10-10; must operate 80 % max, release 10 % min, 150 % max) on the dedicated 3.3 V V33RLY rail (U603): 3.3 V - ULN V_sat ~0.3 V = 3.0 V = 100 % rated (DC12 on V12SOM struck 2026-10-10: 12 V is SoM-only), bifurcated crossbar Ag/Au-alloy contacts, P-level 10 uA @ 10 mV, SMD; pins (KiCad Relay:G6K-2 graphics = user's GN reading): coil 1(+)/8, COM 3/6, NC 2/7, NO 4/5; NC = XLR pin to GND, NO = I/V output, coil off = muted (bom 7, 2026-10-08). Ambient limit 70 C - rear-panel edge placement, verify with the TMP117 ambient sensor"),
-    "uln":   ("ULN2003V12", FP["SOIC16"], "ULN2003V12DR", "7-ch low-side relay driver, 1.8 V-compatible inputs, integrated flyback to COM = V33RLY; ch 1/2 = K601/K602, unused inputs to GND; SOIC-16 D (ULN2003A pinout)"),
-    "ldorly": ("TPS7A2033", FP["SOT23_5"], "TPS7A2033PDBVR", "dedicated relay-coil LDO: 3.3 V fixed, 300 mA, SOT-23-5, from the 4.3 V pre-reg V4P3 (1.0 V headroom; V_DO 140 mV max at 300 mA), load 2 x 33 mA coils + flyback. EN = UNMUTE_EN (V_EN(HI) 0.9 V max vs 1.65 V min from U602; 500k internal pull-down = rail absent until DONE AND PG_ALL AND GPIO - second hardware mute path independent of U601; t_start 0.75-1.15 ms). Keeps coil steps / flyback off V33D (TMP117, ISO1640). TI SBVS338H, datasheets/TI_TPS7A20.pdf, 2026-10-10"),
+    "uln":   ("ULN2003V12", FP["SOIC16"], "ULN2003V12DR", "7-ch low-side relay driver, 3.3/5 V CMOS-compatible inputs (UNMUTE_EN_A is 3.3 V post-moat), integrated flyback to COM = V33RLY; ch 1/2 = K601/K602, unused inputs to GND; SOIC-16 D (ULN2003A pinout)"),
+    "ldorly": ("TPS7A2033", FP["SOT23_5"], "TPS7A2033PDBVR", "dedicated relay-coil LDO: 3.3 V fixed, 300 mA, SOT-23-5, from the 4.3 V pre-reg V4P3 (1.0 V headroom; V_DO 140 mV max at 300 mA), load 2 x 33 mA coils + flyback. EN = UNMUTE_EN_A (V_EN(HI) 0.9 V max vs 1.65 V min from U602; 500k internal pull-down = rail absent until DONE AND PG_ALL AND GPIO - second hardware mute path independent of U601; t_start 0.75-1.15 ms). Keeps coil steps / flyback off V33D (TMP117, ISO1640). TI SBVS338H, datasheets/TI_TPS7A20.pdf, 2026-10-10"),
     "c1u":   ("1u", FP["C0603"], "GRM188R61E105KA12D", "U603 IN / OUT capacitors (TPS7A20 min 1 uF ceramic), X5R 25 V 0603"),
-    "and3":  ("SN74LVC1G11", FP["SOT23_6"], "SN74LVC1G11DBVR", "unmute gate at V18: RLY_LINE_MUTE (FPGA GPIO) AND FPGA_DONE (J3 C52, config complete) AND PG_ALL (wired-AND rail power-good, POWER sheet) -> UNMUTE_EN (bom 7, 17(m))"),
-    "rbo":   ("10", FP["R0603"], "TNPW060310R0BEEA", "output build-out outside the TIA loop (cable C / short isolation), Vishay TNPW0603 0.1 % 25 ppm (Susumu 0.1 % below 47 R is 50 ppm only); -0.14 dB into 600 R, matched per leg (bom 7)"),
+    "and3":  ("SN74LVC1G11", FP["SOT23_6"], "SN74LVC1G11DBVR", "unmute gate at V18/GND_FPGA: RLY_LINE_MUTE (FPGA GPIO) AND FPGA_DONE (J3 C52) AND PG_ALL (wired-AND rail power-good, POWER sheet) -> UNMUTE_EN -> ISO6760 moat crossing -> UNMUTE_EN_A (bom 7, 17(m); rescell 2026-12-14)"),
+    "rbo":   ("24.9", FP["R0603"], "TNPW060324R9BEEA", "output build-out outside the TIA loop (cable C / short isolation + C_rf pole), Vishay TNPW0603 0.1 % 25 ppm; -0.36 dB into 600 R, matched per leg (bom 7); 10 -> 24.9 R per 2026-12-08 team review, forms ~29.1 MHz RF pole with C_rf (220 pF)"),
+    "crf":   ("220p", FP["C0603"], "GRM1885C2A221FA01D", "XLR RF shunt AFTER K601/K602 on XLR_HOT/COLD - REV B: 220 pF C0G 100 V (~29 MHz pole with 24.9 R build-out, EMI ingress drain at the connector, not the Stage-2 node)"),
     "rpu":   ("10k", FP["R0603"], "CRCW060310K0FKEA", "spare 10k pull-up (was the PG_A15 placeholder; the real PG_ALL pull-up R1701 lives on the POWER sheet)"),
     "c100n": ("100n", FP["C0603"], "GRM188R71C104KA01D", "gate decoupling"),
     "xlr":   ("NC3MD-H-B", "bfdac:Neutrik_NC3MD-H", "NC3MD-H-B", "Neutrik NC3MD-H-B 3-pole male XLR receptacle, D-size zinc die-cast shell, BLACK (KTL), gold contacts, horizontal PCB mount, latch lock - LOCKED 2026-10-10 (user: no plastic, black; board perpendicular to the rear panel = horizontal). 1 shield, 2 hot, 3 cold, G shell. Footprint from Neutrik drawing S1-NC3MD-H (datasheets/NC3MD-H-B)"),
 }
 IV_PARTS = {  # IV sheet pass 2026-09-28 (bom 4)
-    "opamp": ("OPA1612", FP["OPA_DRG8"], "OPA1612AIDRGR", "TIA front amp; DRG WSON-8 with thermal pad tied to V-; dual footprint reserved for NPAR=2 fallback, unit B idle as follower to GND (bom 4)"),
+    "opamp": ("OPA1612", FP["OPA_DRG8"], "OPA1612AIDRGR", "TIA front amp + MFB stage-2 amp; DRG WSON-8 with thermal pad tied to V-; units A+B PARALLELED at both positions (NPAR=2 always-on, user ruling): e_n 1.1 -> 0.78 nV/rtHz, outputs joined via 10R ballasts (bom 4)"),
+    "roab":  ("10", FP["R0603"], "TNPW060310R0BEEA", "op-amp output ballast for paralleled OPA1612 halves (NPAR=2, TIA + MFB): forces equal drive of the shared OA_x node, ~50 uA worst-case circulation at 500 uV dVos; signal-side only sees BUF634 input bias. 0.1 % B grade - consolidated onto the R105/106 line for volume (user ruling)"),
     "buf":   ("BUF634A", FP["BUF_DDA8"], "BUF634AIDDAR", "output buffer inside the TIA loop; DDA HSOIC-8 PowerPAD and 13-via array tied to V-; BW pin to V- (max bandwidth) (bom 4)"),
-    "rf":    ("270", FP["R1206"], "RG3216N-2700-W-T1", "R_f, Susumu RG3216N 0.05 % 10 ppm 1206 1/4 W (RG3216 codes are always 4-digit: 2700, was 271); ~5 Vrms across -> ~95 mW (bom 4)"),
-    "cf":    ("1.3n", FP["C0603"], "GRM1885C1H132JA01D", "C_f on the buffer output, C0G 50 V (bom 4)"),
-    "roff_p": ("499", FP["R0603"], "RA73F1J499RBTD", "R_off p = 4 x 499 (E96) in parallel = 124.75 — SYMMETRIC pair for rtz_rest_en=1 (0x22[1] shipped ON, commit 827c066): split-midscale rest makes the 25%-OFF-window sink symmetric (+6 mA per bus), so the ctl-era 134/116 dump-rest trim is struck 2026-12-02. ~88 mA from +15F -> 22 mA / 0.24 W each = 48 % of the TE RA73 0603 AlN-substrate 0.5 W @70C rating (datasheet 1773270-3; 499R stocked, user-verified 2026-12-02); 0.1 % 25 ppm thin film. LAYOUT: enlarged copper per the RA73 mounting note; heat zone per bom items 13/14"),
-    "roff_m": ("499", FP["R0603"], "RA73F1J499RBTD", "R_off m = 4 x 499 (E96) in parallel = 124.75 (matched to roff_p, see above); ~88 mA -> 22 mA / 0.24 W each = 48 %. Residual ~0.5-cell midcode offset (idle pattern centers at 32.4 not 32) is left for the digital DC trim — ~0.4 mA x 270 R ~ 0.1 V output offset, inside the documented trim range"),
-    "ccol":  ("15n", FP["C0805"], "GRM2165C1H153JA01D", "C_col1: RTZ slam absorber RELOCATED to the cascode drain node cas_p/m (pi-filter 2026-11-28, OPA161X_MITIGATION_REPORT) - shunts the RTZ step before the summing node, C0G 50 V 0805"),
-    "liso":  ("680n", FP["L0805"], "LQW2BASR68J00L", "L_iso: Murata LQW2BAS wire-wound NON-MAGNETIC core (never ferrite - hysteresis THD) 680 nH 5 % chip inductor cas->col; DCR <= 2.2 R (~0.21 V at 95 mA; cascode headroom 1.9 -> ~1.7 V), Irated 190 mA, SRF 250 MHz, Q 23 @ 50 MHz, 2.0 x 1.5 mm 0805 (replaces Coilcraft 0805CS-681XJLB: B packaging discontinued, XJLC Coilcraft-direct only; user 2026-11-30). LAYOUT: unshielded - keep clear of PSU magnetics / clock loops"),
-    "rdamp": ("27", FP["R0603"], "TNPW060327R0FEEA", "R_damp parallel to L_iso: damps the cas*col tank at 6.144 MHz (|Z| ~ 19 R); carries AC only (L shorts it at DC), thin film 0.1 % 25 ppm"),
+    "rld":   ("2.2k", FP["R0603"], "RG1608P-222-B-T5", "R_ld 2.2k across diffout (rescell 2026-12-14): defined 6 Vrms load; same Susumu RG1608P 0.05 % 25 ppm class as the cell resistors  ** DEAD KEY 2026-12-16: never placed - verify whether the defined load should exist on the OUT sheet or this is a Rev-A leftover **"),
+    "ccol":  ("22n", FP["C0805"], "GRM2165C1H223JA01D", "C_col1: RTZ slam absorber RELOCATED to the cascode drain node cas_p/m (pi-filter 2026-11-28, OPA161X_MITIGATION_REPORT; 15n -> 22n with the 500 nH 2929SQ retune 2026-12-15) - shunts the RTZ step before the summing node, C0G 50 V 0805"),
+    "liso":  ("500n", FP["SQ2929"], "2929SQ-501GEC", "L_iso: Coilcraft 2929SQ-501GEC TRUE AIR-CORE spring inductor (no core - zero hysteresis/thermal-THD) 500 nH 2 %, DCR 16.5 mR max (vs 2.2 R on the old 0805 LQW2BAS - kills the copper-TCR 20 Hz HD3, the ~6 mV DCR diff offset, and the -0.5 dB FS droop), Irated 4.3 A, SRF 490 MHz, 7.5 x 7.5 mm (user ruling 2026-12-15). LAYOUT: unshielded air-core - mount the p/m pair 90 deg orthogonal and >= 10 mm apart within each mono channel (L<->R free via dual-mono separation), clear of PSU magnetics / clock loops, >= 5 mm to the C_col1/C_col2 caps, caps oriented 90 deg to the coil axis"),
+    "rdamp": ("22", FP["R0603"], "TNPW060322R0FEEA", "R_damp parallel to L_iso: damps the cas*col tank at 6.144 MHz (|Z| ~ 16 R at 500 nH; 27 -> 22 R with the 2929SQ retune 2026-12-15); carries AC only (L shorts it at DC), thin film 1 % 25 ppm (grade-blind damper)"),
     "ccol2": ("2.2n", FP["C0603"], "GRM1885C1H222JA01D", "C_col2 at the summing node col_p/m (pi-filter 2026-11-28): restores HF noise gain NG ~ 1.6 (f_u ~ 15 MHz) + second pole of the pi filter, C0G 50 V 0603"),
     "rsnub": ("15", FP["R0603"], "TNPW060315R0FEEA", "snubber R on col_p/m: 15 R + 1 nF series branch to GND damps the residual HF tank (d5-verified: col ripple 63 -> 5.9 mV); open at audio (1 nF blocks DC/LF) -> zero noise contribution"),
     "csnub": ("1n", FP["C0603"], "GRM1885C1H102JA01D", "snubber C on col_p/m: 1 nF C0G series leg of the RC damper; blocks DC/audio so the 15 R damper is audio-invisible"),
     "cdec":  ("100n", FP["C0603"], "GRM188R71H104KA93D", "op-amp / buffer supply decoupling, X7R 50 V (kicad-only)"),
-    # --- V_ROFF POL LDO on this sheet (dual-mono 2026-10-12, bom 17(l)/(m3): LDO sits with its R_off load)
-    "ldo":   ("LT3045", FP["MSOP12EP"], "LT3045EMSE#PBF", "V_ROFF +15F LDO (180 mA into R_off): SET = 100 uA x 150k = 15.0 V, EN/UV->IN, ILIM->GND, PGFB 442k/10k + 1 nF (+0.30 V trip = -10 %), PG open-collector -> PG_ALL"),
+    # --- V_ROFF POL LDO: STRUCK 2026-12-14 (rescell pivot - no R_off strings, no +15F POL on IV)
     "rp01":  ("", FP["R0603"], "%s", "precision 0603 via precision_r() (LDO SET/PGFB = best-grade ruling, user 2026-10-24)"),
     "c1n":   ("1n", FP["C0603"], "GRM1885C1H102JA01D", "PGFB node HF cap, C0G 50 V"),
     "c4u7":  ("4.7u", FP["C0805"], "GRM21BR71E475KA73L", "LT3045 C_SET, X7R 25 V"),
     "cset50": ("10u", FP["C1210"], "CL32B106KBJNNNE", "Samsung 10 uF 50 V X7R 1210 - LT3045/LT3094 C_SET on the +/-15 V POL LDOs: ~5 uF+ effective at 15 V bias (25 V 0805 4.7u keeps only ~1.5 uF)"),
     "cldo":  ("10u", FP["C1206"], "GRM31CR71E106KA12L", "LT3045 IN/OUT ceramic, X7R 25 V"),
     "c100u": ("100u", FP["CPOLY_KE"], "A768KE107M1VLAS036", "V_ROFF rail bulk, KEMET A768 aluminium polymer 100 uF 35 V 20 % 36 mR, 8x6.7 SMD (user 2026-11-29; no 10 % part at 35 V)"),
-    "fbv":   ("600R@100MHz", FP["L0603"], "BLM18AG601SN1D", "Murata 600 R @ 100 MHz, DCR 0.38 R max, 500 mA (BLM18PG601SN1D does not exist) - ~68 mV drop at 178 mA, absorbed by R_off trim - V_ROFF output ferrite (the R_off injection filter's HF leg, bom 17(l) FB9)"),
+    "fbv":   ("600R@100MHz", FP["L0603"], "BLM18AG601SN1D", "Murata 600 R @ 100 MHz, DCR 0.38 R max, 500 mA (BLM18PG601SN1D does not exist) - POL output ferrite leg"),
     "tp1k":  ("1.00k", FP["R0603"], "TNPW06031K00FEEA", "1k probe-isolation stub: reduces loading, does not eliminate it; 10 pF gives an approximately 16 MHz pole. Use a low-capacitance active probe for settling tests; never terminate in 50 ohms"),
+    # --- REV B (bfdac_analog_iv_v_revB.kicad_sch): dual-stage I/V + MFB V-stage + split-axis servos
+    "rff":   ("137", FP["R1206"], "RG3216N-1370-W-T1", "Stage-1 R_f REV B: 137 R Susumu RG3216N 0.05 % 10 ppm 1206 1/4 W (doc original; ~67 mW avg @ 0 dBFS = hottest R on board). BRING-UP thin film (user ruling): production spin swaps to VPG Bulk Metal Foil Y4023137R000T9R SAME VALUE - transfer function identical"),
+    "c39n":  ("3.9n", FP["C0603"], "GCM1885C2A392GE02D", "REV B: C_f Stage-1 (Bessel pole-1 297.9 kHz with 137 R), C0G 100 V +/-2% GCM (automotive grade, stocked vs NRND GRM 1% SKU - user ruling; GE02D = 7in T&R orderable suffix)"),
+    "c2n7":  ("2.7n", FP["C0603"], "GRM1885C1H272GA01D", "REV B: C301/C302 MFB shunt at A_P/A_M - rescaled 3.9n -> 2.7n with the 560/210 foil-native MFB (f0 342.6 kHz, Q 0.701), C0G 50 V +/-2% (MPN VERIFY)"),
+    "c560p": ("560p", FP["C0603"], "GRM1885C1H561GA01D", "REV B: MFB main feedback C303/C304 OUT->VSUM - 560p + 120p HF lead = 680p effective C_fb (the HF lead is in parallel below the BUF634A bandwidth; doc's 820p+180p = 1000p did the same accounting), f0 342.5 kHz Q 0.697 with 560/210/560 + 2.7n, C0G 50 V +/-2% (MPN VERIFY)"),
+    "c120p": ("120p", FP["C0603"], "GRM1885C1H121GA01D", "REV B: MFB local HF lead C305/C306 OPA-out->VSUM, bypasses BUF634A above ~15 MHz - rescaled 180p -> 120p with the 560/210 foil-native MFB, C0G 50 V +/-2% (MPN VERIFY)"),
+    "c220p": ("220p", FP["C0603"], "GRM1885C2A221FA01D", "REV B Block 4: XLR RF shunt C401/C402 220 pF C0G 100 V"),
+    "cfilm": ("1u",   FP["FILMR82"], "R82DC4100DQ60J", "REV B integrator/bias caps C103/C501/C502/C503, KEMET R82 metallized PET film 63 V (low-DA - film per dielectric discipline, same part class as REF5F filter)"),
+    "servo": ("OPA2192", FP["SOIC8"], "OPA2192IDR", "U501 split-axis DC servo: OPA2192 dual CMOS 5 uV typ / 25 uV max V_os, 0.2 uV/C, 5 pA I_B - A = CM loop into VREF_V_MID via 200k, B = diff loop into VSUM_P via 100k, SOIC-8"),
+    "rmfb":  ("560", FP["R1206"], "ERA-8APB561V", "MFB R_in/R_fb REV B foil-native 560 R: BRING-UP thin film Panasonic ERA-8A 0.1 % 15 ppm 1206 1/4 W (~17 mW avg = 7 % duty). Production spin swaps to VPG Bulk Metal Foil SAME VALUE (user ruling) - rescaled 332 -> 560 for the E24-cap Bessel fit"),
+    "rmfbs": ("210", FP["R0805"], "RN73C2A210RBTDF", "MFB R_s A->VSUM REV B foil-native 210 R: thin film TE RN73 0.1 % 10 ppm 0805 PERMANENT (node A is virtual-gnd at audio - ~uW dissipation, foil never needed). Rescaled 165 -> 210"),
 }
 
 REFS_PARTS = {  # refs sheet pass 2026-10-06 (bom 9): REF7050 -> RC -> FET buffer -> dividers -> OPA1612 buffers / servos
@@ -2043,142 +2123,89 @@ def build_channel(ch, cell, core, iv, refs, d):
     # ---------------- cell sheet (deck template, hardware only)
     def cref(prefix, k):
         return ["%s%d" % (prefix, 1000 + 10 * (n + 1) + k) for n in range(ncell)]
-    cell.text("One of 64 identical current cells (bom 1.2 + 2). Analog values from bfdac_cosim112.cir; base-drive network re-sized 2026-09-26"
-              " for the locked-deck levels 1.10/1.70 V (rs 1.35k, rp 301 to VCM 1.345 V). D arrives at 3.3 V from the XLAT sheet (SN74AXC8T245 octal, 8/channel; the per-cell AXC1T45 was removed 2026-10-10).", 20, 17)
-    cell.text("DMMT5551 = one dual package per cell (units A/B); the tail NPN is 1/4 of a THAT300 (Q301..Q316, unit = cell mod 4, substrate pins on CORE)."
-              " Footprints/MPNs: parts pass 2026-09-28 (MPN field).", 20, 21)
+    cell.text("One of 64 identical RESCCELL current cells (pivot 2026-12-14, team-approved): sel -> FF1.D (octal 374A unit),"
+              " sel -> SN74LVC2G04 inverter -> FF2.D - both FFs are units of the SAME 374A package (4 cells/pkg), so the"
+              " clock-to-Q legs match to ~30 ps and the inverter jitter is pre-clock-domain (invisible at the output).", 20, 17)
+    cell.text("Q_p -> Rp 2.2k (RG1608P-222-B-T5) -> cas_p; Q_m -> Rm -> cas_m. D arrives POST-MOAT from the XLAT sheet"
+              " (ISO6760 isolators; AXC8T245 + base-drive network + BJT cascode all struck). FF/INV power + pkg CLK pin"
+              " are on the CORE sheet (per-pkg ferrite island off V_REF_DAC; pkg clock = MCLK{g+1}).", 20, 21)
     def cp(key):
         v, fp, mpn, ds = CELL_PARTS[key]
         return dict(footprint=fp, mpn=mpn, descr=ds), v
-    # --- digital drive: 3.3 V D (XLAT sheet) -> LVC1G74 -> rs/rp network (not in the deck: B sources there)
-    k, v = cp("ff")
-    cell.place("74xGxx:74AUC1G74", cref("U", 1), v, 90, 150,
-               {"D": H("D"), "C": H("CLK"), "Q": ("L", "Q"), "~{Q}": ("L", "QB"), "~{PRE}": ("L", "VCC_FF"),
-                "~{CLR}": ("L", "VCC_FF"), "VCC": ("L", "VCC_FF"), "GND": GND}, **k)
-    k, v = cp("fb")
-    cell.place("Device:FerriteBead", cref("FB", 1), v, 130, 140, {"1": G("v33ff"), "2": ("L", "VCC_FF")}, **k)
-    k, v = cp("cff")
-    cell.place("Device:C", cref("C", 1), v, 145, 150, {"1": ("L", "VCC_FF"), "2": GND}, **k)
-    fx, fy = snap(160), snap(140)
-    cell.power("power:PWR_FLAG", "PWR_FLAG", fx, fy, "#FLG")
-    cell.wire(fx, fy, fx, fy + 2.54)
-    cell.label("VCC_FF", fx, fy + 2.54, 0, "L")
-    k, v = cp("rs")
-    cell.place("Device:R", cref("R", 6), v, 25, 35, {"1": ("L", "Q"), "2": ("L", "BS1D")}, **k)
-    cell.place("Device:R", cref("R", 7), v, 105, 35, {"1": ("L", "QB"), "2": ("L", "BS2D")}, **k)
-    k, v = cp("rp")
-    cell.place("Device:R", cref("R", 8), v, 10, 55, {"1": ("L", "BS1D"), "2": G("vcm")}, **k)
-    cell.place("Device:R", cref("R", 9), v, 120, 55, {"1": ("L", "BS2D"), "2": G("vcm")}, **k)
-    # tail: Q4 = one unit of a THAT300 quad (package per 4 cells) + Rt 750 to GND, base on q4_base
-    k, v = cp("tail")
-    tail_refs = ["Q3%02d" % (n // 4 + 1) for n in range(ncell)]
-    tail_units = [n % 4 + 1 for n in range(ncell)]
-    cell.place("%s:THAT300" % LOCALLIB, tail_refs, v, 60, 80,
-               {"C1": ("L", "CS"), "B1": G("q4_base"), "E1": ("L", "CE")}, unit=tail_units, deckname="Q4N",
-               pinmap=[dict(zip("CBE", THAT300_PINS[u])) for u in tail_units], **k)
-    k, v = cp("rt")
-    cell.place("Device:R", cref("R", 3), v, 60, 100, {"1": ("L", "CE"), "2": GND}, deckname="RtN", **k)
-    # steering pair: one DMMT5551 (SOT-363), units A/B of the same package
-    k, v = cp("pair")
-    cell.place("Transistor_BJT:MMDT5551", cref("Q", 2), v, 40, 55,
-               {"C1": G("bus_plus"), "B1": ("L", "BS1"), "E1": ("L", "CS")}, unit=1, deckname="QSNa",
-               pinmap={"C": "6", "B": "2", "E": "1"}, **k)
-    cell.place("Transistor_BJT:MMDT5551", cref("Q", 2), v, 85, 55,
-               {"C2": G("bus_minus"), "B2": ("L", "BS2"), "E2": ("L", "CS")}, unit=2, deckname="QSNb",
-               pinmap={"C": "3", "B": "5", "E": "4"}, **k)
-    k, v = cp("rstop")
-    cell.place("Device:R", cref("R", 1), v, 25, 55, {"1": ("L", "BS1D"), "2": ("L", "BS1")}, deckname="RNa", **k)
-    cell.place("Device:R", cref("R", 2), v, 105, 55, {"1": ("L", "BS2D"), "2": ("L", "BS2")}, deckname="RNb", **k)
-    # replica-ff sum resistors
-    k, v = cp("rsum")
-    assert val(P["rsum"], P) == v, P["rsum"]
-    cell.place("Device:R", cref("R", 4), v, 140, 55, {"1": ("L", "QB"), "2": G("ns1p")}, deckname="Rr1pN", **k)
-    cell.place("Device:R", cref("R", 5), v, 160, 55, {"1": ("L", "Q"), "2": G("ns1m")}, deckname="Rr1mN", **k)
+    # --- retimer: cell n uses 374A pkg U3((n-1)//4+1) FF units 2j+1 (Q_p) / 2j+2 (Q_m), j = (n-1)%4;
+    #     inverter = 2G04 pkg U4((n-1)//2+1) unit (n-1)%2+1.  Shared-package pattern as the old THAT300 tails.
+    k, v = cp("ff8")
+    ff_refs = ["U13%02d" % (n // 4 + 1) for n in range(ncell)]   # U1301..U1316 (R -> U23xx); 1xxx cell range avoids FPGA-sheet U3xx collisions
+    ffp_units = [2 * (n % 4) + 1 for n in range(ncell)]
+    ffm_units = [2 * (n % 4) + 2 for n in range(ncell)]
+    _dp = ["3", "4", "7", "8", "13", "14", "17", "18"]
+    _qp = ["2", "5", "6", "9", "12", "15", "16", "19"]
+    cell.place("%s:SN74LVC374A" % LOCALLIB, ff_refs, v, 60, 60,
+               {"D": H("D"), "Q": ("L", "QP")}, unit=ffp_units, deckname="FFpN",
+               pinmap=[{"D": _dp[u - 1], "Q": _qp[u - 1]} for u in ffp_units], **k)
+    cell.place("%s:SN74LVC374A" % LOCALLIB, ff_refs, v, 140, 60,
+               {"D": ("L", "DIN"), "Q": ("L", "QM")}, unit=ffm_units, deckname="FFmN",
+               pinmap=[{"D": _dp[u - 1], "Q": _qp[u - 1]} for u in ffm_units], **k)
+    k, v = cp("inv2")
+    inv_refs = ["U14%02d" % (n // 2 + 1) for n in range(ncell)]   # U1401..U1432 (R -> U24xx)
+    inv_units = [n % 2 + 1 for n in range(ncell)]
+    _inva = {"1": "1", "2": "3"}; _invy = {"1": "6", "2": "4"}
+    cell.place("%s:SN74LVC2G04" % LOCALLIB, inv_refs, v, 40, 90,
+               {"A": H("D"), "Y": ("L", "DIN")}, unit=inv_units, deckname="INVN",
+               pinmap=[{"A": _inva[str(u)], "Y": _invy[str(u)]} for u in inv_units], **k)
+    # --- cell resistors: Q_p -> Rp -> cas_p, Q_m -> Rm -> cas_m
+    k, v = cp("rcell")
+    cell.place("Device:R", cref("R", 1), v, 60, 110, {"1": ("L", "QP"), "2": G("cas_p")}, deckname="RpN", **k)
+    cell.place("Device:R", cref("R", 2), v, 140, 110, {"1": ("L", "QM"), "2": G("cas_m")}, deckname="RmN", **k)
 
-    # ---------------- core sheet
-    B = d["blocks"]
-    core.text("Si1555DL is a COMPLEMENTARY N+P pair (Vishay 71079): only the N half (unit A, pins S1/G1/D1 = 1/2/6) is used;"
-              " the P half (unit B, pins 3/4/5) is tied to GND in the strip at right - one package per MOSFET, 8 per channel.", 20, 17)
-    core.text("Values = bfdac_cosim112.cir (bom 3). Re 35.3 -> 35.7 E96 (TNPW0603 0.1 %, Susumu 0.05 % starts at 47 R), Rsh 156.25 -> 156 E96 (RG1608N 0.05 %); Rpad = 2 x 574 in parallel (287)."
-              " Footprints/MPNs: parts pass 2026-09-28 (MPN field).", 20, 21)
+    # ---------------- core sheet  (RESCELL 2026-12-14: cascode/replica/padding/bus/reference all struck;
+    #   this sheet now hosts the shared-package support for the cell array: per-374A-pkg power unit,
+    #   ferrite island + decap off V_REF_DAC, the two 2G04 inverter power units, and the pkg group clock)
+    core.text("CELL-ARRAY SUPPORT (rescell 2026-12-14): each 374A pkg (cells 4g+1..4g+4) gets a ferrite island"
+              " VCC_FF_g off V_REF_DAC powering the pkg's 8 FFs ONLY (the 2x SN74LVC2G04 inverters run off V33FF_x - keeps sel-correlated switching off the reference). Pkg CLK ="
+              " MCLK{g+1} (leaf-struck tree: root + 2 leaves = 16 lines/ch). OE -> GND.", 20, 17)
+    core.text("Struck blocks (old cascode plant): Si1555DL M5/M6, QR 2SA1036K, Rsh/Csh/Re, Mpad/Rpad/Cpadb,"
+              " C_bus/R_bleed, R_bias/C_q4, THAT300 substrates. The d5 pi-filter lives on IV (unchanged).", 20, 21)
     def kp(key):
-        v, fp, mpn, ds = CORE_PARTS[key]
+        v, fp, mpn, ds = CELL_PARTS[key] if key in CELL_PARTS else CORE_PARTS[key]
         return dict(footprint=fp, mpn=mpn, descr=ds), v
-    NPM = dict(pinmap=SI1555_N)
-    PPM = dict(pinmap={"C": SA1036_PINS["C"], "B": SA1036_PINS["B"], "E": SA1036_PINS["E"]})
-    SI = "%s:Si1555DL" % LOCALLIB
-    k, v = kp("nmos")
-    core.place(SI, "Q1", v, 60, 60, {"D": G("cas_p"), "G": ("L", "M6G_P"), "S": G("mid_p")}, deckname="M6p", **NPM, **k)
-    core.place(SI, "Q2", v, 60, 90, {"D": G("mid_p"), "G": ("L", "M5G_P"), "S": G("bus_plus")}, deckname="M5p", **NPM, **k)
-    core.place(SI, "Q3", v, 140, 60, {"D": G("cas_m"), "G": ("L", "M6G_M"), "S": ("L", "MID_M")}, deckname="M6m", **NPM, **k)
-    core.place(SI, "Q4", v, 140, 90, {"D": ("L", "MID_M"), "G": ("L", "M5G_M"), "S": G("bus_minus")}, deckname="M5m", **NPM, **k)
-    k, v = kp("rg")
-    core.place("Device:R", "R1", v, 40, 60, {"1": G("casb2"), "2": ("L", "M6G_P")}, deckname="Rg6_p", **k)
-    core.place("Device:R", "R2", v, 40, 90, {"1": G("casb_p"), "2": ("L", "M5G_P")}, deckname="Rg5_p", **k)
-    core.place("Device:R", "R3", v, 120, 60, {"1": G("casb2"), "2": ("L", "M6G_M")}, deckname="Rg6_m", **k)
-    core.place("Device:R", "R4", v, 120, 90, {"1": G("casb_m"), "2": ("L", "M5G_M")}, deckname="Rg5_m", **k)
-    # replica-ff / cascode-bias generator
-    k, v = kp("nmos")
-    core.place(SI, "Q5", v, 60, 130, {"D": G("casb_p"), "G": G("casb_p"), "S": G("vfr")}, deckname="MR_p", **NPM, **k)
-    core.place(SI, "Q6", v, 140, 130, {"D": G("casb_m"), "G": G("casb_m"), "S": G("vfr")}, deckname="MR_m", **NPM, **k)
-    k, v = kp("qr")
-    core.place("%s:2SA1036K" % LOCALLIB, "Q7", v, 90, 130, {"C": G("casb_p"), "B": G("ns1p"), "E": ("L", "E1P")}, deckname="QR1p", **PPM, **k)
-    core.place("%s:2SA1036K" % LOCALLIB, "Q8", v, 170, 130, {"C": G("casb_m"), "B": G("ns1m"), "E": ("L", "E1M")}, deckname="QR1m", **PPM, **k)
-    k, v = kp("re")
-    core.place("Device:R", "R5", v, 90, 150, {"1": ("L", "E1P"), "2": G("ve1")}, deckname="Re1p", **k)
-    core.place("Device:R", "R6", v, 170, 150, {"1": ("L", "E1M"), "2": G("ve1")}, deckname="Re1m", **k)
-    k, v = kp("rsh")
-    core.place("Device:R", "R7", v, 210, 60, {"1": G("ns1p"), "2": G("vb1")}, deckname="Rsh1p", **k)
-    core.place("Device:R", "R8", v, 210, 90, {"1": G("ns1m"), "2": G("vb1")}, deckname="Rsh1m", **k)
-    k, v = kp("csh")
-    assert val(P["csum"], P) == v, P["csum"]
-    core.place("Device:C", "C1", v, 225, 60, {"1": G("ns1p"), "2": GND}, deckname="Csh1p", **k)
-    core.place("Device:C", "C2", v, 225, 90, {"1": G("ns1m"), "2": GND}, deckname="Csh1m", **k)
-    # padding mirrors
-    k, v = kp("nmos")
-    core.place(SI, "Q9", v, 60, 190, {"D": G("bus_plus"), "G": G("padb_base"), "S": G("padb_ep")}, deckname="Mpad_p", **NPM, **k)
-    core.place(SI, "Q10", v, 140, 190, {"D": G("bus_minus"), "G": G("padb_base"), "S": ("L", "PADB_EM")}, deckname="Mpad_m", **NPM, **k)
-    k, v = kp("rpad")
-    core.place("Device:R", "R9", v, 45, 210, {"1": G("padb_ep"), "2": G("vee15")}, deckname="Rpad_p", **k)
-    core.place("Device:R", "R14", v, 55, 210, {"1": G("padb_ep"), "2": G("vee15")}, **k)
-    core.place("Device:R", "R16", v, 65, 210, {"1": G("padb_ep"), "2": G("vee15")}, **k)
-    core.place("Device:R", "R17", v, 75, 210, {"1": G("padb_ep"), "2": G("vee15")}, **k)
-    core.place("Device:R", "R10", v, 125, 210, {"1": ("L", "PADB_EM"), "2": G("vee15")}, deckname="Rpad_m", **k)
-    core.place("Device:R", "R15", v, 135, 210, {"1": ("L", "PADB_EM"), "2": G("vee15")}, **k)
-    core.place("Device:R", "R18", v, 145, 210, {"1": ("L", "PADB_EM"), "2": G("vee15")}, **k)
-    core.place("Device:R", "R19", v, 155, 210, {"1": ("L", "PADB_EM"), "2": G("vee15")}, **k)
-    k, v = kp("cpadb")
-    core.place("Device:C_Polarized", "C3", v, 100, 200, {"1": G("padb_base"), "2": GND}, deckname="Cpadb", **k)
-    # unused P halves of the eight Si1555DL packages
-    k, v = kp("nmos")
-    core.text("Si1555DL P halves (unit B), not used: D2/G2/S2 (pins 3/4/5) tied to GND (separate die from the N half).", 300, 50)
-    PGND = {"D": GND, "G": GND, "S": GND}
-    for i, r in enumerate(("Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q9", "Q10")):
-        core.place(SI, r, v, 310 + 25 * (i % 4), 70 + 30 * (i // 4), PGND, unit=2, **k)
-    # bus
-    k, v = kp("cbus")
-    assert val(P["cbus"], P) == v, P["cbus"]
-    core.place("Device:C", "C4", v, 265, 130, {"1": G("bus_plus"), "2": GND}, deckname="C_bus_p", **k)
-    core.place("Device:C", "C5", v, 265, 160, {"1": G("bus_minus"), "2": GND}, deckname="C_bus_m", **k)
-    k, v = kp("rbleed")
-    core.place("Device:R", "R11", v, 250, 130, {"1": G("bus_plus"), "2": GND}, deckname="R_bleed_plus", **k)
-    core.place("Device:R", "R12", v, 250, 160, {"1": G("bus_minus"), "2": GND}, deckname="R_bleed_minus", **k)
-    # tail reference
-    k, v = kp("rbias")
-    core.place("Device:R", "R13", v, 250, 200, {"1": G("vref"), "2": G("q4_base")}, deckname="R_bias", **k)
-    k, v = kp("cq4")
-    core.place("Device:C_Polarized", "C6", v, 265, 200, {"1": G("q4_base"), "2": GND}, deckname="C_q4", **k)
-    # THAT300 substrate pins (unit 5 of the 16 tail-quad packages drawn on CELL) -> analog ground
-    core.text("THAT300 tail quads Q301..Q316 (units 1-4 on the CELL sheets): substrate pins 4/11 ac-grounded here.", 20, 240)
-    k, v = cp("tail")
-    for i in range(ncell // 4):
-        core.place("%s:THAT300" % LOCALLIB, "Q3%02d" % (i + 1), v, 30 + 20 * (i % 8), 255 + 20 * (i // 8),
-                   {"SUB": GND}, unit=5, **k)
+    # per-package islands: 374A power unit (unit 9) + 2x 2G04 power units (unit 3) + FB + C
+    for g in range(ncell // 4):
+        x, y = 40 + 140 * (g % 4), 60 + 60 * (g // 4)
+        isle = ("L", "VCCFF_G%02d" % (g + 1))
+        k, v = cp("ff8")
+        core.place("%s:SN74LVC374A" % LOCALLIB, "U13%02d" % (g + 1), v, x, y,
+                   {"VCC": isle, "GND": GND, "~{OE}": GND, "CLK": G("MCLK%02d" % (g + 1))},
+                   unit=9, **k)
+        k, v = cp("inv2")
+        # 2026-12-15 schematic review fix: pre-clock 2G04 inverters switch signal-dependently
+        # -> power them off V33FF_x (post-moat ISO6760 B-side rail), NOT the precision
+        # VCCFF_Gxx ferrite island (keeps data-correlated spikes off V_REF_DAC).
+        core.place("%s:SN74LVC2G04" % LOCALLIB, "U14%02d" % (2 * g + 1), v, x - 20, y + 20,
+                   {"VCC": G("V33FF"), "GND": GND}, unit=3, **k)
+        core.place("%s:SN74LVC2G04" % LOCALLIB, "U14%02d" % (2 * g + 2), v, x + 20, y + 20,
+                   {"VCC": G("V33FF"), "GND": GND}, unit=3, **k)
+        k, v = cp("fb")
+        core.place("Device:FerriteBead", "FB13%02d" % (g + 1), v, x - 40, y,
+                   {"1": G("vref_dac"), "2": isle}, **k)
+        k, v = cp("cff")
+        core.place("Device:C", "C13%02d" % (g + 1), v, x - 40, y + 20,
+                   {"1": isle, "2": GND}, **k)
 
-    # ---------------- I/V sheet
-    iv.text("P5 TIA (bom 4): OPA1612 front amp, BUF634A in the loop, C_f on the buffer output. R_off 124.75/124.75 SYMMETRIC (rtz_rest_en=1 rest-mode sink balance, 2026-12-02) realised as"
-            " 4 x 499 in parallel (TE RA73 0603 AlN 0.5 W, 0.1 % 25 ppm thin film, enlarged copper): ~11 V x 88 mA = 0.97 W per rail, 48 % per leg - bom items 13/14 ruled (heat managed by placement). Residual midcode offset -> digital DC trim.", 20, 17)
-    iv.text("R_f RG3216N 0.05 %; C_f/C_col1/C_col2/C_snub C0G. RTZ pi-filter: M6 drain -> cas_ (C_col1 15n) -> L_iso||27R -> col_ (C_col2 2.2n + 15R/1nF snubber) - d5-sim 2026-11-28. 100n decoupling per supply pin is kicad-only (not in the deck). Footprints/MPNs: parts pass 2026-09-28.", 20, 21)
+    # ---------------- I/V + V sheet (REV B: bfdac_analog_iv_v_revB.kicad_sch, user spec)
+    #   Fully differential dual-stage: Block1 pi-filter -> Block2 composite TIA (137 foil / 3.9n,
+    #   Bessel pole-1 297.9 kHz) -> Block3 MFB V-stage (2nd-order Bessel 344 kHz Q=0.698, unity
+    #   inverting, strips +1.65 V CM) -> Block4 relay/XLR (OUT sheet). Block5 ratiometric bias
+    #   (V_VG = VREF_DAC/2 = +1.650 V; V_REF_V = V_VG/2 = +0.825 V). Block6 U501 OPA2192 split-axis
+    #   servos.
+    iv.text("REV B (bfdac_analog_iv_v_revB): fully differential dual-stage I/V + V. Block1 pi-filter 22n|500n 2929SQ||22R|2.2n|15R+1n (values locked 2026-12-15);"
+            " Block2 TIA: OPA1612 pkg/leg (A+B paralleled NPAR=2 via 10R ballasts) + BUF634A BW->N15A, R_f 137 R thin-film bring-up (production: Bulk Metal Foil same value), C_f 3.9n C0G (297.9 kHz Bessel pole-1) -> IV_P/M"
+            " (+1.65 V CM, +-4.285 Vpk SE). Block3 MFB: 560 in / 210 series / 560 fb, 2.7n shunt, 560p+120p split fb = 680p eff (f0 342.5 kHz, Q 0.697, unity inverting - strips +1.65 V CM,"
+            " -98 dB @ 6.144 MHz) -> OUT_P/M. Block4 (OUT sheet): 24.9R + K4 DPDT + XLR, 220 pF shunts.", 20, 17)
+    iv.text("Block5 bias: U101 OPA1612 - A: VREF_DAC/2 -> V_VG (fp 3.2 Hz), B: V_VG/2 -> V_REF_V (C103 film, fp 31.8 Hz, servo-trimmed). Block6 U616 OPA2192 split-axis servos:"
+            " A = CM integrator (R616/617 100k from OUT_P/M, C616 1u film) -> R618 200k into VREF_V_MID (fc 0.159 Hz, PM 89.7, +-675 mV); B = symmetric diff integrator"
+            " (R619/620 332k, C617/618 1u film) -> R621 100k into VSUM_P, R622 100k VSUM_M->V_REF_V RF match (f_hp 0.00317 Hz, +-89 mV). Sense taps pre-relay = closed while muted."
+            " R105/R106 10 R buffer isolation (outnet pattern; doc lists none - added for the 4.7 uF output caps, verify vs dropin deck).", 20, 21)
     def ip(key, value=None, code=None):
         v, fp, mpn, ds = IV_PARTS[key]
         if key == "rp01":
@@ -2190,94 +2217,174 @@ def build_channel(ch, cell, core, iv, refs, d):
         return dict(footprint=fp, mpn=mpn, descr=ds), v
     for side, y, n in (("p", 60, 1), ("m", 130, 2)):
         S = side.upper()
-        # --- RTZ pi-filter (OPA161X_MITIGATION_REPORT, d5 2026-11-28): C_col1 at the M6 drain node cas_p/m,
-        #     L_iso 680nH || R_damp 27R between cas_ and col_, C_col2 2.2n at the summing node, 15R+1nF
-        #     RC snubber col_->GND damps the L*C tank (sim: col ripple 99 -> 5.9 mV, HD2 -63.9 -> -91.2 dBc).
+        # --- Block 1: RTZ pi-filter (values LOCKED 2026-12-15: 22n at cas_, 500n 2929SQ air-core || 22R,
+        #     2.2n at col_, 15R+1nF snubber). Doc refdes: C111/112, L101/102, R111/112, C113/114, C115/116, R113/114.
         k, v = ip("ccol")
-        iv.place("Device:C", "C%d" % (n + 20), v, 25, y, {"1": G("cas_" + side), "2": GND}, deckname="C_col_" + side, **k)
+        iv.place("Device:C", "C%d" % (n + 150), v, 25, y, {"1": G("cas_" + side), "2": GND}, deckname="C_col_" + side, **k)
         k, v = ip("liso")
-        iv.place("Device:L", "L%d" % (n + 90), v, 36, y, {"1": G("cas_" + side), "2": G("col_" + side)}, deckname="L_iso_" + side, **k)
+        iv.place("Device:L", "L%d" % (n + 100), v, 36, y, {"1": G("cas_" + side), "2": G("col_" + side)}, deckname="L_iso_" + side, **k)
         k, v = ip("rdamp")
-        iv.place("Device:R", "R%d" % (n + 90), v, 36, y + 16, {"1": G("cas_" + side), "2": G("col_" + side)}, deckname="R_damp_" + side, **k)
+        iv.place("Device:R", "R%d" % (n + 110), v, 36, y + 16, {"1": G("cas_" + side), "2": G("col_" + side)}, deckname="R_damp_" + side, **k)
         k, v = ip("ccol2")
-        iv.place("Device:C", "C%d" % (n + 90), v, 48, y, {"1": G("col_" + side), "2": GND}, deckname="C_col2_" + side, **k)
+        iv.place("Device:C", "C%d" % (n + 152), v, 48, y, {"1": G("col_" + side), "2": GND}, deckname="C_col2_" + side, **k)
         k, v = ip("csnub")
-        iv.place("Device:C", "C%d" % (n + 92), v, 48, y + 16, {"1": G("col_" + side), "2": ("L", "CSNB_" + S)}, deckname="C_snub_" + side, **k)
+        iv.place("Device:C", "C%d" % (n + 154), v, 48, y + 16, {"1": G("col_" + side), "2": ("L", "CSNB_" + S)}, deckname="C_snub_" + side, **k)
         k, v = ip("rsnub")
-        iv.place("Device:R", "R%d" % (n + 92), v, 60, y + 16, {"1": ("L", "CSNB_" + S), "2": GND}, deckname="R_snub_" + side, **k)
-        k, v = ip("roff_" + side)
-        iv.place("Device:R", "R%d" % (n + 20), v, 55, y, {"1": G("v_roff"), "2": G("col_" + side)}, deckname="R_off_" + side, **k)
-        iv.place("Device:R", "R%d" % (n + 24), v, 65, y, {"1": G("v_roff"), "2": G("col_" + side)}, **k)
-        iv.place("Device:R", "R%d" % (n + 26), v, 75, y, {"1": G("v_roff"), "2": G("col_" + side)}, **k)
-        iv.place("Device:R", "R%d" % (n + 28), v, 85, y, {"1": G("v_roff"), "2": G("col_" + side)}, **k)
-        k, v = ip("rf")
-        iv.place("Device:R", "R%d" % (n + 22), v, 120, y - 10, {"1": G("out_" + side), "2": G("col_" + side)}, deckname="R_f_" + side, **k)
-        k, v = ip("cf")
-        iv.place("Device:C", "C%d" % (n + 22), v, 140, y - 10, {"1": G("out_" + side), "2": G("col_" + side)}, deckname="C_f_" + side, **k)
+        iv.place("Device:R", "R%d" % (n + 112), v, 60, y + 16, {"1": ("L", "CSNB_" + S), "2": GND}, deckname="R_snub_" + side, **k)
+        # --- Block 2: Stage-1 composite TIA -> IV_P/IV_M (doc: R201/202 137 foil, C201/202 3.9n,
+        #     U201/202 OPA1612 A+B paralleled (NPAR=2 always-on, user ruling) via R203-206 10R ballasts
+        #     -> OA_P/M, U203/204 BUF634A in loop).
+        k, v = ip("rff")
+        iv.place("Device:R", "R%d" % (n + 200), v, 120, y - 10, {"1": ("L", "IV_" + S), "2": G("col_" + side)}, deckname="R_f_" + side, **k)
+        k, v = ip("c39n")
+        iv.place("Device:C", "C%d" % (n + 200), v, 140, y - 10, {"1": ("L", "IV_" + S), "2": G("col_" + side)}, deckname="C_f_" + side, **k)
         k, v = ip("opamp")
-        iv.place("Amplifier_Operational:OPA1612AxD", "U%d" % n, v, 100, y + 10,
-                 {"-": G("col_" + side), "+": G("v_vg"), "1": ("L", "OA_" + S)}, unit=1, **k)
-        iv.place("Amplifier_Operational:OPA1612AxD", "U%d" % n, v, 100, y + 35,
+        iv.place("Amplifier_Operational:OPA1612AxD", "U%d" % (n + 200), v, 100, y + 10,
+                 {"-": G("col_" + side), "+": G("v_vg"), "1": ("L", "OAA_" + S)}, unit=1, **k)
+        iv.place("Amplifier_Operational:OPA1612AxD", "U%d" % (n + 200), v, 100, y + 35,
                  {"V+": G("p15a"), "V-": G("n15a")}, unit=3, **k)
-        iv.place("Amplifier_Operational:OPA1612AxD", "U%d" % n, v, 60, y + 35,
-                 {"-": ("L", "SPARE_" + S), "+": GND, "7": ("L", "SPARE_" + S)}, unit=2, **k)
+        iv.place("Amplifier_Operational:OPA1612AxD", "U%d" % (n + 200), v, 60, y + 35,
+                 {"-": G("col_" + side), "+": G("v_vg"), "7": ("L", "OAB_" + S)}, unit=2, **k)
+        k, v = ip("roab")
+        iv.place("Device:R", "R%d" % (n + 202), v, 130, y + 10,
+                 {"1": ("L", "OAA_" + S), "2": ("L", "OA_" + S)}, deckname="R_oab_a_" + side, **k)
+        iv.place("Device:R", "R%d" % (n + 204), v, 85, y + 35,
+                 {"1": ("L", "OAB_" + S), "2": ("L", "OA_" + S)}, deckname="R_oab_b_" + side, **k)
         k, v = ip("buf")
-        iv.place("Amplifier_Buffer:BUF634AxD", "U%d" % (n + 2), v, 160, y + 10,
-                 {"V_{IN}": ("L", "OA_" + S), "6": G("out_" + side), "V+": G("p15a"), "V-": G("n15a"), "BW": G("n15a"),
+        iv.place("Amplifier_Buffer:BUF634AxD", "U%d" % (n + 202), v, 160, y + 10,
+                 {"V_{IN}": ("L", "OA_" + S), "6": ("L", "IV_" + S), "V+": G("p15a"), "V-": G("n15a"), "BW": G("n15a"),
                   "NC": ("NC", "")}, **k)
+        # --- Block 3: Stage-2 MFB 2nd-order Bessel (foil-native rescale, user ruling: R301/302 560 in IV->A,
+        #     C301/302 2.7n A->GND, R303/304 210 A->VSUM, R305/306 560 OUT->A (MFB fb R), C303/304 560p OUT->VSUM,
+        #     C305/306 120p OAV->VSUM HF lead, U301/302 A+B paralleled (NPAR=2) via R380-383 ballasts
+        #     -> OAV_P/M, U303/304 BUF634A) -> OUT_P/M, f0 342.6 kHz Q 0.701 (doc 344 kHz / 0.698). Gain -1.0.
+        k, v = ip("rmfb")
+        iv.place("Device:R", "R%d" % (n + 390), v, 185, y, {"1": ("L", "IV_" + S), "2": ("L", "A_" + S)}, deckname="R_mfb_in_" + side, **k)
+        k, v = ip("c2n7")
+        iv.place("Device:C", "C%d" % (n + 390), v, 200, y + 10, {"1": ("L", "A_" + S), "2": GND}, deckname="C_mfb_sh_" + side, **k)
+        k, v = ip("rmfbs")
+        iv.place("Device:R", "R%d" % (n + 392), v, 215, y, {"1": ("L", "A_" + S), "2": ("L", "VSUM_" + S)}, deckname="R_mfb_s_" + side, **k)
+        k, v = ip("rmfb")
+        iv.place("Device:R", "R%d" % (n + 394), v, 215, y - 20, {"1": G("out_" + side), "2": ("L", "A_" + S)}, deckname="R_mfb_fb_" + side, **k)
+        k, v = ip("c560p")
+        iv.place("Device:C", "C%d" % (n + 392), v, 235, y - 12, {"1": G("out_" + side), "2": ("L", "VSUM_" + S)}, deckname="C_mfb_fb_" + side, **k)
+        k, v = ip("c120p")
+        iv.place("Device:C", "C%d" % (n + 394), v, 255, y - 12, {"1": ("L", "OAV_" + S), "2": ("L", "VSUM_" + S)}, deckname="C_mfb_hf_" + side, **k)
+        k, v = ip("opamp")
+        iv.place("Amplifier_Operational:OPA1612AxD", "U%d" % (n + 390), v, 245, y + 10,
+                 {"-": ("L", "VSUM_" + S), "+": G("v_ref_v"), "1": ("L", "OVA_" + S)}, unit=1, **k)
+        iv.place("Amplifier_Operational:OPA1612AxD", "U%d" % (n + 390), v, 245, y + 35,
+                 {"V+": G("p15a"), "V-": G("n15a")}, unit=3, **k)
+        iv.place("Amplifier_Operational:OPA1612AxD", "U%d" % (n + 390), v, 205, y + 35,
+                 {"-": ("L", "VSUM_" + S), "+": G("v_ref_v"), "7": ("L", "OVB_" + S)}, unit=2, **k)
+        k, v = ip("roab")
+        iv.place("Device:R", "R%d" % (n + 379), v, 270, y + 10,
+                 {"1": ("L", "OVA_" + S), "2": ("L", "OAV_" + S)}, deckname="R_mfb_oab_a_" + side, **k)
+        iv.place("Device:R", "R%d" % (n + 381), v, 225, y + 35,
+                 {"1": ("L", "OVB_" + S), "2": ("L", "OAV_" + S)}, deckname="R_mfb_oab_b_" + side, **k)
+        k, v = ip("buf")
+        iv.place("Amplifier_Buffer:BUF634AxD", "U%d" % (n + 392), v, 295, y + 10,
+                 {"V_{IN}": ("L", "OAV_" + S), "6": G("out_" + side), "V+": G("p15a"), "V-": G("n15a"), "BW": G("n15a"),
+                  "NC": ("NC", "")}, **k)
+        # --- Block 7: 10 uF X7R rail->GND per rail (2x P15A + 2x N15A per side = one pair per BUF634A;
+        #     rail-to-rail struck per review: 30 VDC bias halves X7R derating + couples rail noise).
+        #     >= 17 mm vertical pitch - vertical caps span +-6.35 mm, 10 mm pitch shorted stubs (review Blocker 2).
+        k10, v10 = ip("cset50")
+        k10["descr"] = "10 uF 50 V X7R 1210 rail->GND bulk decoupling at the OPA1612/BUF634A groups (4x P15A + 4x N15A per channel; ~5 uF+ effective at 15 V bias)"
         k, v = ip("cdec")
-        for j, (rail, x) in enumerate((("p15a", 190), ("n15a", 205), ("p15a", 220), ("n15a", 235))):
-            iv.place("Device:C", "C%d" % (n * 10 + 30 + j), v, x, y + 30, {"1": G(rail), "2": GND}, **k)
-        iv.text("U%d / U%d decoupling" % (n, n + 2), 190, y + 20)
+        for j in range(4):
+            cx = 320 + 16 * j
+            iv.place("Device:C", "C%d" % (666 + (n - 1) * 4 + j), v10, cx, y + 18,
+                     {"1": G("p15a" if j < 2 else "n15a"), "2": GND}, **k10)
+            iv.place("Device:C", "C%d" % (n * 10 + 48 + j * 2), v, cx, y + 36, {"1": G("p15a"), "2": GND}, **k)
+            iv.place("Device:C", "C%d" % (n * 10 + 49 + j * 2), v, cx, y + 54, {"1": G("n15a"), "2": GND}, **k)
 
-    # --- V_ROFF POL LDO (dual-mono 2026-10-12, bom 17(l)/(m3)): lives next to its R_off load.  LT3045,
-    # SET = 100 uA x 150k = +15.0 V; PGFB 442k/10k + 1 nF (mandatory - below 0.30 V PGFB the SET current
-    # jumps 100 uA -> 2 mA and the output pegs); PG open-collector -> PG_ALL.  Output = V_ROFF_RAW through
-    # FB1 600R + bulk = the filtered +15F node the four R_off strings draw ~180 mA from.
-    iv.text("V_ROFF LDO (U685): LT3045 from P16A, +15.0 V / 180 mA into the R_off strings; BLM18PG601 + bulk"
-            " = R9a/FB9/C9 filter (17(l)). PG -> PG_ALL (wired-AND); PGFB 442k/10k trips at -10 %.", 20, 225)
-    k, v = ip("ldo")
-    iv.place("Regulator_Linear:LT3045xMSE", "U685", v, 90, 245,
-             {"IN": G("p16a"), "EN/UV": G("p16a"), "PG": G("pg_all"), "PGFB": ("L", "PGF_U685"),
-              "SET": ("L", "SET_U685"), "ILIM": GND, "GND": GND, "OUTS": ("L", "VROFF_RAW"), "OUT": ("L", "VROFF_RAW")}, **k)
+    # --- Block 5: ratiometric bias (doc: R101-104 10k 0.05 %, C101 10u, C102/C104 4.7u, C103 1u film, U101 OPA1612).
+    #     A: VREF_DAC/2 -> V_VG = +1.650 V (Stage-1 +pins);  B: V_VG/2 -> V_REF_V = +0.825 V (Stage-2 +pins).
+    k, v = ip("rp01", "10k", "1002")
+    iv.place("Device:R", "R101", v, 20, 200, {"1": G("vref_dac"), "2": ("L", "VVG_SET")}, deckname="R_vg1", **k)
+    iv.place("Device:R", "R102", v, 20, 215, {"1": ("L", "VVG_SET"), "2": GND}, deckname="R_vg2", **k)
+    iv.place("Device:R", "R103", v, 20, 245, {"1": G("v_vg"), "2": ("L", "VREF_V_MID")}, deckname="R_rv1", **k)
+    iv.place("Device:R", "R104", v, 20, 260, {"1": ("L", "VREF_V_MID"), "2": GND}, deckname="R_rv2", **k)
+    k, v = ip("rp01", "10", "10R0")
+    iv.place("Device:R", "R105", v, 60, 200, {"1": ("L", "VVG_BUF"), "2": G("v_vg")}, deckname="R_vg_out", **k)
+    iv.place("Device:R", "R106", v, 60, 245, {"1": ("L", "VREF_V_BUF"), "2": G("v_ref_v")}, deckname="R_rv_out", **k)
     k, v = ip("cldo")
-    iv.place("Device:C", "C685", v, 60, 235, {"1": G("p16a"), "2": GND}, **k)
-    iv.place("Device:C", "C686", v, 118, 233, {"1": ("L", "VROFF_RAW"), "2": GND}, **k)
-    k, v = ip("rp01", "150k", "1503"); iv.place("Device:R", "R685", v, 60, 254, {"1": ("L", "SET_U685"), "2": GND}, **k)
-    k, v = ip("cset50");             iv.place("Device:C", "C687", v, 60, 272, {"1": ("L", "SET_U685"), "2": GND}, **k)
-    k, v = ip("rp01", "442k", "4423"); iv.place("Device:R", "R686", v, 118, 250, {"1": ("L", "VROFF_RAW"), "2": ("L", "PGF_U685")}, **k)
-    k, v = ip("rp01", "10k", "1002");  iv.place("Device:R", "R687", v, 118, 260, {"1": ("L", "PGF_U685"), "2": GND}, **k)
-    k, v = ip("c1n");                iv.place("Device:C", "C688", v, 130, 255, {"1": ("L", "PGF_U685"), "2": GND}, **k)
-    k, v = ip("fbv");                iv.place("Device:FerriteBead", "FB685", v, 145, 240, {"1": ("L", "VROFF_RAW"), "2": G("v_roff")}, **k)
-    k, v = ip("cldo");               iv.place("Device:C", "C689", v, 160, 235, {"1": G("v_roff"), "2": GND}, **k)
-    k, v = ip("c100u");              iv.place("Device:C_Polarized", "C690", v, 170, 235, {"1": G("v_roff"), "2": GND}, **k)
+    iv.place("Device:C", "C101", v, 32, 215, {"1": ("L", "VVG_SET"), "2": GND}, deckname="C_vg_flt", **k)
+    k, v = ip("cfilm")
+    iv.place("Device:C", "C103", v, 32, 260, {"1": ("L", "VREF_V_MID"), "2": GND}, deckname="C_rv_flt", **k)
+    k, v = ip("c4u7")
+    iv.place("Device:C", "C102", v, 72, 215, {"1": G("v_vg"), "2": GND}, deckname="C_vg_out", **k)
+    iv.place("Device:C", "C104", v, 72, 260, {"1": G("v_ref_v"), "2": GND}, deckname="C_rv_out", **k)
+    k, v = ip("opamp")
+    k["descr"] = "ratiometric bias buffers: A = V_VG buffer (VREF_DAC/2 -> +1.650 V), B = V_REF_V buffer (V_VG/2 -> +0.825 V); independent halves, DRG WSON-8 thermal pad tied to V- (bom 4)"
+    iv.place("Amplifier_Operational:OPA1612AxD", "U101", v, 45, 200,
+             {"-": ("L", "VVG_BUF"), "+": ("L", "VVG_SET"), "1": ("L", "VVG_BUF")}, unit=1, **k)
+    iv.place("Amplifier_Operational:OPA1612AxD", "U101", v, 45, 245,
+             {"-": ("L", "VREF_V_BUF"), "+": ("L", "VREF_V_MID"), "7": ("L", "VREF_V_BUF")}, unit=2, **k)
+    iv.place("Amplifier_Operational:OPA1612AxD", "U101", v, 45, 225,
+             {"V+": G("p15a"), "V-": G("n15a")}, unit=3, **k)
+
+    # --- Block 6: U616 OPA2192 split-axis servos (>=14 mm X & >=15 mm Y clearance everywhere) ---
+    #     A (unit1): CM integrator R616/617 100k OUT_P/M -> SRV_CM, C616 1u film fb; inject R618 200k -> VREF_V_MID.
+    #     B (unit2): symmetric diff integrator R619 332k OUT_P->(+) + C617 1u->GND; R620 332k OUT_M->(-) + C618 1u->out;
+    #        inject R621 100k -> VSUM_P; R622 100k VSUM_M -> V_REF_V (RF impedance match).
+    #     (doc refdes U501/R501-507/C501-503 -> 6xx here: the CTRL sheet owns the 5xx block)
+    k, v = ip("rp01", "100k", "1003")
+    iv.place("Device:R", "R616", v, 95, 200, {"1": G("out_p"), "2": ("L", "SRV_CM")}, deckname="R_srv_p", **k)
+    iv.place("Device:R", "R617", v, 95, 218, {"1": G("out_m"), "2": ("L", "SRV_CM")}, deckname="R_srv_m", **k)
+    k, v = ip("cfilm")
+    iv.place("Device:C", "C616", v, 115, 200, {"1": ("L", "SRV_CM_OUT"), "2": ("L", "SRV_CM")}, deckname="C_srv_cm", **k)
+    k, v = ip("rp01", "200k", "2003")
+    iv.place("Device:R", "R618", v, 115, 218, {"1": ("L", "SRV_CM_OUT"), "2": ("L", "VREF_V_MID")}, deckname="R_srv_inj", **k)
+    k, v = ip("rp01", "332k", "3323")
+    iv.place("Device:R", "R619", v, 170, 200, {"1": G("out_p"), "2": ("L", "SRV_DP")}, deckname="R_sdv_p", **k)
+    iv.place("Device:R", "R620", v, 170, 218, {"1": G("out_m"), "2": ("L", "SRV_DM")}, deckname="R_sdv_m", **k)
+    k, v = ip("cfilm")
+    iv.place("Device:C", "C617", v, 190, 200, {"1": ("L", "SRV_DP"), "2": GND}, deckname="C_sdv_p", **k)
+    iv.place("Device:C", "C618", v, 190, 218, {"1": ("L", "SRV_D_OUT"), "2": ("L", "SRV_DM")}, deckname="C_sdv_m", **k)
+    k, v = ip("rp01", "100k", "1003")
+    iv.place("Device:R", "R621", v, 245, 200, {"1": ("L", "SRV_D_OUT"), "2": ("L", "VSUM_P")}, deckname="R_sdv_inj", **k)
+    iv.place("Device:R", "R622", v, 245, 218, {"1": ("L", "VSUM_M"), "2": G("v_ref_v")}, deckname="R_sdv_bal", **k)
+    k, v = ip("servo")
+    iv.place(LOCALLIB + ":OPA2192IDR", "U616", v, 140, 205,
+             {"-": ("L", "SRV_CM"), "+": GND, "1": ("L", "SRV_CM_OUT")}, unit=1, **k)
+    iv.place(LOCALLIB + ":OPA2192IDR", "U616", v, 215, 205,
+             {"-": ("L", "SRV_DM"), "+": ("L", "SRV_DP"), "7": ("L", "SRV_D_OUT")}, unit=2, **k)
+    iv.place(LOCALLIB + ":OPA2192IDR", "U616", v, 170, 250,
+             {"V+": G("p15a"), "V-": G("n15a")}, unit=3, **k)
+    k, v = ip("cdec")
+    iv.place("Device:C", "C105", v, 80, 230, {"1": G("p15a"), "2": GND}, **k)
+    iv.place("Device:C", "C106", v, 80, 248, {"1": G("n15a"), "2": GND}, **k)
+    iv.place("Device:C", "C697", v, 265, 230, {"1": G("p15a"), "2": GND}, **k)
+    iv.place("Device:C", "C698", v, 265, 248, {"1": G("n15a"), "2": GND}, **k)
 
     # --- I/V test points (progress.md TP mandate): rails/references on THT hook pads, OUT_P/M on 1.0 mm SMD pads,
     # summing nodes COL_P/COL_M through 1k isolation stubs (rule b).  GND pads beside the bank.
     iv.text("PER-CELL TEST: COL_P/COL_M taps on EACH channel are through 1k (reduced, not zero loading). Use low-C active probes;"
             " no 50-ohm termination. Measure cell weight from baseline/test delta at OUT_P/M pre-relay; summing taps check compliance/settling."
             " Place each tap's GND pad beside its probe pad on PCB; keep node-side stubs short.", 250, 24)
-    for i, (net, kind) in enumerate((("v_roff", "tht"), ("p16a", "tht"), ("n15a", "tht"), ("p15a", "tht"),
-                                    ("v_vg", "tht"), ("out_p", "pad"), ("out_m", "pad"))):
-        tp(iv, "TP98%d" % i, 300, 40 + 26 * i, G(net), kind=kind)
-    tp_stub(iv, "TP987", "R688", 270, 40 + 26 * 7, G("col_p"), "TP_COLP", ip)
-    tp_stub(iv, "TP988", "R689", 270, 40 + 26 * 8, G("col_m"), "TP_COLM", ip)
-    tp(iv, "TP992", 335, 40 + 26 * 7, GND, kind="pad", value="COLP_GND")
-    tp(iv, "TP993", 335, 40 + 26 * 8, GND, kind="pad", value="COLM_GND")
-    tp(iv, "TP990", 300, 40 + 26 * 9, GND)
-    tp(iv, "TP991", 340, 40 + 26 * 9, GND)
+    # --- I/V test points (moved clear of U393/U394 & Block 7 decoupling onto x=395..450) ---
+    for i, (net, kind) in enumerate((("vref_dac", "tht"), ("p16a", "tht"), ("n15a", "tht"), ("p15a", "tht"),
+                                    ("v_vg", "tht"), ("v_ref_v", "tht"), ("out_p", "pad"), ("out_m", "pad"))):
+        tp(iv, "TP98%d" % i, 415, 40 + 26 * i, G(net), kind=kind)
+    tp_stub(iv, "TP988", "R688", 395, 40 + 26 * 8, G("col_p"), "TP_COLP", ip)
+    tp_stub(iv, "TP989", "R689", 395, 40 + 26 * 9, G("col_m"), "TP_COLM", ip)
+    tp(iv, "TP994", 445, 40 + 26 * 8, GND, kind="pad", value="COLP_GND")
+    tp(iv, "TP995", 445, 40 + 26 * 9, GND, kind="pad", value="COLM_GND")
+    tp(iv, "TP996", 415, 40 + 26 * 10, GND)
+    tp(iv, "TP997", 445, 40 + 26 * 10, GND)
 
     # ---------------- refs sheet: rail inputs (PWR_FLAG table) + realised references / biases (bom 9, 2026-10-06)
     refs.text("RAILS: DUAL-MONO POL (user rulings 2026-10-12, bom 17(m3)) - every POL LDO sits on the sheet it powers; only the pre-reg entry is on"
-              " the POWER sheet. This sheet carries the %s-channel analog housekeeping LDOs: P15A_%s (U909), N15A_%s (U910), VEE15_%s (U911), VE1_%s (U906),"
-              " P5A_%s (U908) - all PG -> PG_ALL. V_ROFF_%s LDO is on IV; V33CLK on CLKR; V33FF on XLAT; V33D on CTRL; V33RLY on OUT."
-              % (ch, ch, ch, ch, ch, ch, ch), 20, 17)
-    refs.text("REFERENCE CHAIN (derived req. 6: one filtered node per channel): U901 REF7050 (ONE PER BOARD) -> R902/C904 4.99k + 10u film (3.2 Hz) -> U902A OPA1656 FET buffer = REF5F"
-              " -> dividers (Susumu RG1608N 0.05 % 10 ppm discretes for V_VG/CASB2/PADB, best-tolerance ruling 2026-10-08; ACAS 0612 matched arrays for VFR/VCM/VREF/VE1) -> OPA1612 unity buffers (10 R + 47u UKL + 1u C0G at the node).", 20, 21)
-    refs.text("SINKS/SOURCES: VFR = U904A + Q901 servoed NPN sink (150 mA); VCM = U904B + Q903/Q904 class-A pair on +3V3A/GND (I_q ~40 mA > 24 mA peak, Q905 V_be multiplier); VE1 = U906 LT3045 (bottom strip)"
-              " (SET driven by U905A x1.44 via VE1_SET_%s, from V8P3); VB1 = VE1 - [Q902 2SA1036K diode + 59.0 R] at 10 mA via R929 590 -> U905B buffer (V_eb compensator, 17(k)(d)). CASB2 = U902B servo on mean(mid_p) vs 3.0 V tap (2 x 499k + 1n, C_i 1u, 100 R / 100u, 6.2 V clamp)." % ch, 20, 25)
-    refs.text("PADB = U907 current servo: A = diff-amp 0.25 x (padb_ep - VEE15) [40.2k/10.0k], B = integrator vs 3.568 V tap -> 1k -> PADB_BASE (Cpadb 100u on CORE), 2.7 V clamp -> I_pad 50 mA independent of VEE15 and Si1555 V_th."
-              " Divider set-point errors (E96) are static and inside the 17(i) accuracy columns: V_VG +0.08 %, VREF -0.15 %, VFR -0.14 %, VCM -0.10 %, VE1 +0.14 %, CASB2 tap +0.07 %, PADB -0.2 %. Loops simulated 2026-10-06 (utils/refs_loop.py): VFR f_c 530 Hz / PM 96; VCM f_c 374 kHz / PM 159, -0.33 mV on 23 mA RTZ pulses; PADB f_c 0.38 Hz / PM 103, 55.6 mA start-up peak; VB1 compensator 11x.", 20, 29)
+              " the POWER sheet. This sheet carries the %s-channel housekeeping LDOs: P15A_%s (U909), N15A_%s (U910), V_REF_DAC_%s (U912, +3.3 V cell-FF/INV rail)."
+              " STRUCK 2026-12-14 (rescell): VEE15 (U911), VE1 (U906), P5A (U908), V_ROFF (was on IV). V33CLK on CLKR; V33FF on XLAT; V33D on CTRL; V33RLY on OUT."
+              % (ch, ch, ch, ch), 20, 17)
+    refs.text("REFERENCE (REV B): V_VG = VREF_DAC/2 = +1.650 V and V_REF_V = V_VG/2 = +0.825 V are generated on the IV_V sheet (Block 5, U101) -"
+              " global nets V_VG_%s / V_REF_V_%s are sourced there; this sheet keeps only the TP. REF5F chain (U901/U902-A, one per board) stays"
+              " stuffed - review item: no rescell consumer." % (ch, ch), 20, 21)
+    refs.text("STRUCK with the cascode plant: CASB2 servo (was U902-B), VREF (U903-B), VFR servo (U904-A/Q901), VCM class-A (U904-B/Q903-905),"
+              " VE1 set amp (U905-A) + VB1 compensator (U905-B/Q902), PADB servo (U907). VEE15/VE1/P5A/V_ROFF rails and their LDOs are gone too.", 20, 25)
     # PWR_FLAG table (L sheet only, shared nets): flags for rails driven by connectors/LDOs elsewhere so
     # ERC sees an intentional source.  Per-channel POL nets (P15A_L etc.) are LDO-driven -> no flag needed.
     rails = [] if ch != "L" else [
@@ -2334,14 +2441,14 @@ def build_channel(ch, cell, core, iv, refs, d):
         n = int(ref[1:])
         refs.place("Device:C", "C%d" % (n * 10 + 1), v, x + 40, y + 5, {"1": G(rails[0]), "2": GND}, **k)
         refs.place("Device:C", "C%d" % (n * 10 + 2), v, x + 40, y + 20, {"1": G(rails[1]), "2": GND}, **k)
-    def divider(refno, x, y, top, bot, node, arr=None):
+    def divider(refno, x, y, top, bot, node, arr=None, src="ref5f"):
         """REF5F -> top -> node -> bot -> GND.  arr = (R1code, R2code) -> one ACAS array (R1/R2 used, R3/R4 NC)."""
         if arr:
             k, v = rp("acas", "%s/%s" % (top, bot), arr)
-            refs.place("Device:R_Pack04", "RN%d" % refno, v, x, y, acas_pins(arr, G("ref5f"), ("L", node), GND), **k)
+            refs.place("Device:R_Pack04", "RN%d" % refno, v, x, y, acas_pins(arr, G(src), ("L", node), GND), **k)
         else:
             k, v = rp("rp01", top, RG(top))
-            refs.place("Device:R", "R%d" % refno, v, x, y, {"1": G("ref5f"), "2": ("L", node)}, **k)
+            refs.place("Device:R", "R%d" % refno, v, x, y, {"1": G(src), "2": ("L", node)}, **k)
             k, v = rp("rp01", bot, RG(bot))
             refs.place("Device:R", "R%d" % (refno + 1), v, x, y + 12, {"1": ("L", node), "2": GND}, **k)
     def outnet(refno, x, y, src, dest):
@@ -2366,101 +2473,21 @@ def build_channel(ch, cell, core, iv, refs, d):
         k, v = rp("crefo");  refs.place("Device:C", "C903", v, 90, 165, {"1": G("ref5"), "2": GND}, **k)
         k, v = rp("rrc");    refs.place("Device:R", "R902", v, 105, 150, {"1": G("ref5"), "2": ("L", "REF5RC")}, **k)
         k, v = rp("crc");    refs.place("Device:C", "C904", v, 115, 165, {"1": ("L", "REF5RC"), "2": GND}, **k)
-        # U902: A = REF5F buffer, B = CASB2 servo (inverting integrator on mean(mid_p) vs the 3.0 V tap)
+        # U902: A = REF5F buffer (kept stuffed - review: no rescell consumer); B = spare follower to GND (CASB2 servo struck)
         dual("U902", 140, 150, "fetamp", (G("ref5f"), ("L", "REF5RC"), G("ref5f")),
-             (("L", "CB2_SENSE"), ("L", "REF3V0"), ("L", "CB2_OUT")))
+             (("L", "SPARE_B"), GND, ("L", "SPARE_B")))
     else:
         refs.text("R channel: REF5F comes from the L REFS sheet (U901 REF7050 + U902A buffer, one per board - derived req. 6); rails PWR_FLAG table is there too."
-                  " U702A is the unused half of the CASB2 servo package, wired as a follower to GND.", 20, 140)
+                  " Both halves of this package are spare followers to GND (rescell: no REF5F consumer here).", 20, 140)
         dual("U902", 140, 150, "fetamp", (("L", "SPARE_A"), GND, ("L", "SPARE_A")),
-             (("L", "CB2_SENSE"), ("L", "REF3V0"), ("L", "CB2_OUT")))
-    RG = lambda s: {"10": "10R0", "57.6": "57R6", "590": "5900", "1k": "1001", "2.49k": "2491", "2.87k": "2871", "4.02k": "4021",
-                    "6.04k": "6041", "7.15k": "7151", "10.0k": "1002", "33.2k": "3322", "40.2k": "4022", "100k": "1003", "499k": "4993"}[s]
-    divider(903, 190, 150, "4.02k", "6.04k", "REF3V0")                  # 3.002 V casb2 set point
-    k, v = rp("rp01", "499k", RG("499k"))
-    refs.place("Device:R", "R905", v, 190, 185, {"1": G("mid_p"), "2": ("L", "CB2_MID")}, **k)
-    refs.place("Device:R", "R906", v, 205, 185, {"1": ("L", "CB2_MID"), "2": ("L", "CB2_SENSE")}, **k)
-    k, v = rp("c1n");     refs.place("Device:C", "C905", v, 198, 197, {"1": ("L", "CB2_MID"), "2": GND}, **k)
-    k, v = rp("cfilm1u"); refs.place("Device:C", "C906", v, 215, 170, {"1": ("L", "CB2_SENSE"), "2": ("L", "CB2_OUT")}, **k)
-    k, v = rp("z6v2");    refs.place("Device:D_Zener", "D901", v, 225, 185, {"K": ("L", "CB2_OUT"), "A": GND}, **k)
-    k, v = rp("rp01", "100", "1000")
-    refs.place("Device:R", "R907", v, 235, 175, {"1": ("L", "CB2_OUT"), "2": G("casb2")}, **k)
-    k, v = rp("c100u");   refs.place("Device:C_Polarized", "C907", v, 250, 185, {"1": G("casb2"), "2": GND}, **k)
-    refs.text("CASB2 = ONE node (servo output after R907); the 100 R gate stoppers Rg6_p/m on CORE separate the two gates (ruling 2026-10-01).", 190, 205)
+             (("L", "SPARE_B"), GND, ("L", "SPARE_B")))
+    # --- REV B: V_VG/V_REF_V bias chain STRUCK here - moved to the IV_V sheet Block 5 (U101:
+    #     VREF_DAC/2 -> V_VG = +1.650 V, V_VG/2 -> V_REF_V = +0.825 V) where U501 OPA2192 split-axis
+    #     servos close the DC loops.  The +1.315 V open-loop shift is replaced by servo authority.
+    #     U903 package removed (was the V_VG buffer; its VREF/spare halves died with the cascode plant).
+    refs.text("REV B: V_VG/V_REF_V bias moved to the IV_V sheet (Block 5, U101). U903 struck.", 20, 245)
 
-    # --- U903: A = V_VG 4.000 V buffer, B = VREF 1.250 V buffer
-    divider(908, 60, 230, "2.49k", "10.0k", "VVG_SET")                  # 4.003 V, RG1608P discretes (<= 10 nV node)
-    divider(910, 60, 265, "15.0k", "4.99k", "VREF_SET", arr=("1502", "4991"))   # 1.248 V, ACAS array
-    dual("U903", 90, 230, "opamp", (("L", "VVG_BUF"), ("L", "VVG_SET"), ("L", "VVG_BUF")),
-         (("L", "VREF_BUF"), ("L", "VREF_SET"), ("L", "VREF_BUF")))
-    outnet(912, 140, 230, "VVG_BUF", "v_vg")
-    outnet(914, 140, 255, "VREF_BUF", "vref")
 
-    # --- U904: A = VFR 1.75 V servoed NPN sink (150 mA inbound), B = VCM 1.345 V class-A bidirectional buffer
-    divider(916, 60, 300, "1.18k", "634", "VFR_SET", arr=("1181", "6340"))     # 1.7475 V, low-Z (412 R) for the <= 20 nV sink node
-    divider(917, 60, 335, "7.32k", "2.69k", "VCM_SET", arr=("7321", "2691"))    # 1.3437 V
-    # VFR sink is an NPN pulling the node DOWN: vfr on the + input, reference on the - input through R_ref with a PI
-    # network (R_pi + C_pi) from the output - refs_loop.py 2026-10-06: f_c 530 Hz, PM 96 deg, 5.5 nV @ 10 Hz
-    dual("U904", 90, 300, "opamp", (("L", "VFR_N"), G("vfr"), ("L", "VFR_DRV")),
-         (G("vcm"), ("L", "VCM_SET"), ("L", "VCM_DRV")))
-    k, v = rp("rp01", "1k", RG("1k"));  refs.place("Device:R", "R942", v, 75, 318, {"1": ("L", "VFR_SET"), "2": ("L", "VFR_N")}, **k)
-    k, v = rp("r1pct", "100", "100R"); refs.place("Device:R", "R943", v, 125, 290, {"1": ("L", "VFR_DRV"), "2": ("L", "VFR_PI")}, **k)
-    k, v = rp("cfilm1u"); refs.place("Device:C", "C916", v, 112, 290, {"1": ("L", "VFR_PI"), "2": ("L", "VFR_N")}, **k)   # PI integrator
-    k, v = rp("rp01", "100", "1000"); refs.place("Device:R", "R918", v, 140, 300, {"1": ("L", "VFR_DRV"), "2": ("L", "VFR_B")}, **k)
-    k, v = rp("npn223"); refs.place("Transistor_BJT:BCP56", "Q901", v, 155, 300, {"B": ("L", "VFR_B"), "C": G("vfr"), "E": ("L", "VFR_E")}, **k)
-    k, v = rp("r1pct", "2.2", "2R20"); refs.place("Device:R", "R919", v, 155, 315, {"1": ("L", "VFR_E"), "2": GND}, **k)
-    k, v = rp("bat54"); refs.place("Device:D_Schottky", "D903", v, 125, 312, {"K": ("L", "VFR_DRV"), "A": GND}, **k)   # output clamp / anti-windup
-    k, v = rp("c100u");  refs.place("Device:C_Polarized", "C917", v, 170, 310, {"1": G("vfr"), "2": GND}, **k)
-    k, v = rp("c1u");    refs.place("Device:C", "C918", v, 180, 310, {"1": G("vfr"), "2": GND}, **k)
-    # VCM output stage on +3V3A / GND: R920 pull-up, Q905 V_be multiplier (R921/R922), Q903 NPN up / Q904 PNP down, 2.2 R emitters, 2.2 R / 10u + 100u bank
-    k, v = rp("r1pct", "47", "47R0"); refs.place("Device:R", "R923", v, 140, 335, {"1": ("L", "VCM_DRV"), "2": ("L", "VCM_BP")}, **k)
-    k, v = rp("r1pct", "470", "470R"); refs.place("Device:R", "R920", v, 145, 322, {"1": G("p5a"), "2": ("L", "VCM_BN")}, **k)
-    k, v = rp("bc847"); refs.place("Transistor_BJT:BC847", "Q905", v, 170, 335, {"B": ("L", "VCM_MB"), "C": ("L", "VCM_BN"), "E": ("L", "VCM_BP")}, **k)
-    k, v = rp("r1pct", "1.43k", "1K43"); refs.place("Device:R", "R921", v, 185, 330, {"1": ("L", "VCM_BN"), "2": ("L", "VCM_MB")}, **k)
-    k, v = rp("r1pct", "1k", "1K00");    refs.place("Device:R", "R922", v, 185, 342, {"1": ("L", "VCM_MB"), "2": ("L", "VCM_BP")}, **k)
-    k, v = rp("npn23"); refs.place("Transistor_BJT:BC817", "Q903", v, 205, 325, {"B": ("L", "VCM_BN"), "C": G("p5a"), "E": ("L", "VCM_EN")}, **k)
-    k, v = rp("pnp23"); refs.place("Transistor_BJT:BC807", "Q904", v, 205, 350, {"B": ("L", "VCM_BP"), "C": GND, "E": ("L", "VCM_EP")}, **k)
-    k, v = rp("r1pct", "2.2", "2R20")
-    refs.place("Device:R", "R924", v, 220, 330, {"1": ("L", "VCM_EN"), "2": ("L", "VCM_O")}, **k)
-    refs.place("Device:R", "R925", v, 220, 345, {"1": ("L", "VCM_EP"), "2": ("L", "VCM_O")}, **k)
-    refs.place("Device:R", "R926", v, 235, 337, {"1": ("L", "VCM_O"), "2": G("vcm")}, **k)
-    k, v = rp("cldo");  refs.place("Device:C", "C919", v, 250, 345, {"1": G("vcm"), "2": GND}, **k)
-    k, v = rp("c100u"); refs.place("Device:C_Polarized", "C920", v, 260, 345, {"1": G("vcm"), "2": GND}, **k)
-    k, v = rp("c100n"); refs.place("Device:C", "C921", v, 130, 350, {"1": G("p5a"), "2": GND}, **k)
-    refs.text("VCM: feedback from the VCM node (after 2.2 R) - the pair sources/sinks the +-24 mA RTZ-edge current at I_q ~41 mA (Nexperia models, refs_loop vcm: P(Q903) 0.08 W, P(Q904) 0.08 W, PM 160 deg, -0.33 mV on 23 mA pulses). Q905 thermally coupled to Q903/Q904.", 140, 365)
-
-    # --- U905: A = VE1 set (x1.44 = 7.21 V) -> drives the VE1 LT3045 (U906, bottom strip) via VE1_SET_<ch>;
-    # B = VB1 buffer from the compensator chain
-    dual("U905", 320, 150, "opamp", (("L", "VE1_FB"), G("ref5f"), G("ve1_set")),
-         (("L", "VB1_BUF"), ("L", "VB1_RAW"), ("L", "VB1_BUF")))
-    k, v = rp("acas", "4.42k/10.0k", ("4421", "1002"))
-    refs.place("Device:R_Pack04", "RN927", v, 300, 140, acas_pins(("4421", "1002"), G("ve1_set"), ("L", "VE1_FB"), GND), **k)
-    refs.text("VE1 = U906 LT3045 (bottom strip) from V8P3: SET = VE1_SET_%s (this op-amp, stiff source - the LT3045 reference-noise term is removed)."
-              " (8.3 - 7.2) V x 150 mA = 0.17 W per channel (17(l) headroom table)." % ch, 300, 190)
-    # VB1 chain: VE1 -> R928 57.6 -> Q902 (E) ; Q902 B=C -> VB1_RAW ; R929 590 -> GND  (I ~ 10 mA, VB1 = VE1 - V_eb - 0.58 V = 5.93 V)
-    k, v = rp("r59"); refs.place("Device:R", "R928", v, 300, 215, {"1": G("ve1"), "2": ("L", "VB1_E")}, **k)   # 57.6 -> 59.0: VB1 5.947 V at 25 C (refs_loop vb1)
-    k, v = rp("qcomp"); refs.place("%s:2SA1036K" % LOCALLIB, "Q902", v, 315, 225, {"E": ("L", "VB1_E"), "B": ("L", "VB1_RAW"), "C": ("L", "VB1_RAW")}, **k)
-    k, v = rp("rp01", "590", RG("590"));   refs.place("Device:R", "R929", v, 330, 240, {"1": ("L", "VB1_RAW"), "2": GND}, **k)
-    outnet(932, 360, 215, "VB1_BUF", "vb1")
-    refs.text("VB1 = VE1 - V_eb(Q902) - I x R928: dVB1/dV_eb = -R929/(R928+R929) = -0.91 -> QR1 current tempco +0.039 %/K vs +0.435 %/K fixed (11x, refs_loop vb1); static V_eb spread absorbed by the ID campaign.", 300, 260)
-
-    # --- U907 OPA1656: PADB current servo (A diff-amp on the Rpad_p drop, B integrator) and U908 LT3045 +5A
-    dual("U907", 320, 300, "fetamp2", (("L", "PD_N"), ("L", "PD_P"), ("L", "PD_OUT")),
-         (("L", "PI_N"), ("L", "REF3V57"), ("L", "PI_OUT")))
-    k, v = rp("rp01", "40.2k", RG("40.2k"))
-    # PD_OUT = +0.25 x (padb_ep - VEE15): padb_ep on the + side (refs_loop.py 2026-10-06 caught the mirrored first draft)
-    refs.place("Device:R", "R933", v, 290, 290, {"1": G("padb_ep"), "2": ("L", "PD_P")}, **k)
-    refs.place("Device:R", "R934", v, 290, 308, {"1": G("vee15"), "2": ("L", "PD_N")}, **k)
-    k, v = rp("rp01", "10.0k", RG("10.0k"))
-    refs.place("Device:R", "R935", v, 305, 280, {"1": ("L", "PD_N"), "2": ("L", "PD_OUT")}, **k)
-    refs.place("Device:R", "R936", v, 305, 314, {"1": ("L", "PD_P"), "2": GND}, **k)
-    divider(937, 290, 335, "2.87k", "7.15k", "REF3V57")                  # 3.568 V = 49.9 mA x 286 / 4
-    k, v = rp("rp01", "100k", RG("100k")); refs.place("Device:R", "R939", v, 305, 350, {"1": ("L", "PD_OUT"), "2": ("L", "PI_N")}, **k)
-    k, v = rp("cfilm1u"); refs.place("Device:C", "C938", v, 345, 345, {"1": ("L", "PI_N"), "2": ("L", "PI_OUT")}, **k)
-    k, v = rp("z2v7");    refs.place("Device:D_Zener", "D902", v, 360, 355, {"K": ("L", "PI_OUT"), "A": GND}, **k)
-    k, v = rp("rp01", "1k", RG("1k"));    refs.place("Device:R", "R940", v, 375, 345, {"1": ("L", "PI_OUT"), "2": G("padb_base")}, **k)
-    refs.text("PADB: 0.25 x (padb_ep - VEE15) = 3.575 V at 50 mA; diff-amp inputs sit at ~ -0.14 V (inside the OPA1656 CM range). Integrator polarity: I high -> PD_OUT high -> gate falls."
-              " Cpadb 100u (CORE C3) + R940 1k = 1.6 Hz gate filter; D902 bounds start-up current to ~57 mA. p/m share the gate: I_m = I_p +- Mpad V_th mismatch (static, calibrated).", 290, 372)
     # ---------------- per-channel POL regulators (dual-mono pass 2026-10-12, bom 17(l)/17(m3); user ruling:
     # every LDO lives on the sheet it powers - REFS hosts the channel housekeeping rails).
     # PGFB divider is MANDATORY on the LT30xx: below ~0.3 V PGFB the part runs the 2 mA fast-startup SET
@@ -2468,18 +2495,18 @@ def build_channel(ch, cell, core, iv, refs, d):
     # +0.30 V vs GND, LT3094 at -0.30 V vs GND, so the SAME OUT->PGFB->GND divider works for both polarities:
     # 442k/10k -> +-13.6 V trip on the +-15 V rails, 205k/10k -> -90 % of +7.2 V, 90.9k/10k -> 92 % of +3.3 V.
     # PG is open-collector: all PG pins wire-AND onto the shared PG_ALL global (pull-up on the POWER sheet).
-    pols = [("U906", "ldo",   "v8p3", "ve1",   None,   None,   "205k", "2053", "VE1 = +7.2 V, 150 mA - SET driven by U905A (VE1_SET_%s)"),
-            ("U908", "ldo",   "v4p3_la" if ch == "L" else "v4p3_lb", "p5a",   "33.2k","3322", "90.9k","9092", "+3V3A VCM-stage rail, ~50 mA (fed from branch %s)" % ("LA" if ch == "L" else "LB")),
-            ("U909", "ldo",   "p16a", "p15a",  "150k", "1503", "442k", "4423", "P15A = +15 V op-amp rail, ~60 mA"),
-            ("U910", "ldo_n", "n16a", "n15a",  "150k", "1503", "442k", "4423", "N15A = -15 V op-amp rail, ~90 mA"),
-            ("U911", "ldo_n", "n16a", "vee15", "150k", "1503", "442k", "4423", "VEE15 = -15 V cell/Rpad sink, ~160 mA")]
+    # RESCELL 2026-12-14: U906 VE1, U908 P5A, U911 VEE15 all STRUCK (their loads - VCM stage, Rpad, PADB, VE1 - died
+    # with the cascode plant).  Added U912 V_REF_DAC = +3.3 V cell-FF/inverter rail (~150 mA est) from V8P3.
+    pols = [("U909", "ldo",   "p16a", "p15a",  "150k", "1503", "442k", "4423", "P15A = +15 V op-amp rail, ~110 mA idle / ~155 mA avg (~210 mA pk @ 0 dBFS, rev B)"),
+            ("U910", "ldo_n", "n16a", "n15a",  "150k", "1503", "442k", "4423", "N15A = -15 V op-amp rail, ~110 mA idle / ~155 mA avg (~210 mA pk @ 0 dBFS, rev B)"),
+            ("U912", "ldo",   "v8p3", "vref_dac", "33.2k","3322", "90.9k","9092", "V_REF_DAC = +3.3 V cell-FF/INV rail (rescell), ~150 mA")]
     refs.text("PER-CHANNEL POL LDOs (dual-mono 17(m3)): LT3045 positive / LT3094 negative. EN/UV->IN (autostart), ILIM->GND (max limit),"
               " VIOC->GND (LT3094, upstream tracking unused). PGFB: OUT->Rtop->PGFB->10k->GND + 1 nF (+-0.30 V trip = ~90 % of rail). PG open-collector"
-              " -> PG_ALL. SET: 100 uA x R_SET (+4.7 uF); VE1 SET is driven by U905A instead (stiff 7.21 V) with 100 nF.", 20, 385)
+              " -> PG_ALL. SET: 100 uA x R_SET (+4.7 uF).", 20, 385)
     for i, (ref, pk, inn, outn, rset, rscode, rpgt, rpgtc, desc) in enumerate(pols):
         x, y, neg = 60 + 105 * i, 400, pk == "ldo_n"
         nb = 940 + 10 * i                        # numeric refdes base: C940.., R950..
-        pgf, setn = ("L", "PGF_" + ref), (G("ve1_set") if ref == "U906" else ("L", "SET_" + ref))
+        pgf, setn = ("L", "PGF_" + ref), ("L", "SET_" + ref)
         k, v = rp(pk)
         nets = {"IN": G(inn), "EN/UV": G(inn), "PG": G("pg_all"), "PGFB": pgf, "SET": setn,
                 "ILIM": GND, "GND": GND, "OUTS": G(outn), "OUT": G(outn)}
@@ -2505,10 +2532,9 @@ def build_channel(ch, cell, core, iv, refs, d):
 
     # --- REFS test points (progress.md TP mandate): every rail + every reference/bias node on THT hook pads
     # (low-Z DC - rule c), GND pads beside the bank (rule d).  REF5/REF5F exist once per board - L sheet only.
-    refs.text("TEST POINTS (TP rules c/d): every POL rail and every reference/bias node on hook pads; GND pads at"
-              " the end of each row.  Precision nodes (VREF/VFR/VCM/VB1/V_VG) are buffered/stiff - a 10 Meg probe is safe.", 20, 448)
-    rp_nets = ["p15a", "n15a", "vee15", "ve1", "p5a", "v8p3", "v4p3_la" if ch == "L" else "v4p3_lb",
-               "vb1", "vcm", "vfr", "vref", "v_vg", "casb2", "padb_base", "padb_ep", "ve1_set", "mid_p"]
+    refs.text("TEST POINTS (TP rules c/d): every POL rail and every reference node on hook pads; GND pads at"
+              " the end of each row.  V_VG is buffered/stiff - a 10 Meg probe is safe.", 20, 448)
+    rp_nets = ["p15a", "n15a", "vref_dac", "v8p3", "v_vg"]
     for i, net in enumerate(rp_nets):
         tp(refs, "TP%d" % (950 + i), 40 + 30 * (i % 9), 470 + 30 * (i // 9), G(net))
     tp(refs, "TP967", 310, 500, GND)
@@ -2543,18 +2569,18 @@ def main():
         cell.inst_paths = ["%s/%s" % (root.inst_path, u) for u in cell_uuids]
         cell.inst_path = None
         core = Sheet("core%s.kicad_sch" % sfx, "Core %s: cascode / replica-ff / padding / bus / tail reference" % ch, "A3")
-        iv = Sheet("iv%s.kicad_sch" % sfx, "I/V %s - P5 TIA (both rails)" % ch, "A3")
+        iv = Sheet("iv%s.kicad_sch" % sfx, "IV_V %s - REV B dual-stage I/V + MFB V-stage" % ch, "A2")
         refs = Sheet("refs%s.kicad_sch" % sfx, "Rails and references - %s channel" % ch + ("" if ch == "L" else " (REF5F / rails from the L sheet)"), "A1")
         for s, nm in ((cell, "CELL"), (core, "CORE"), (iv, "IV"), (refs, "REFS")):
             s.chan = ch
             s.name = "%s_%s" % (nm, ch)
         chan[ch] = dict(cell=cell, core=core, iv=iv, refs=refs, cell_uuids=cell_uuids)
     fpga = Sheet("fpga.kicad_sch", "FPGA interface and clock tree", "A1")
-    clkr = Sheet("clkr.kicad_sch", "R-channel clock tree: U303 root + 8 leaves -> MCLKR01..64", "A1")
+    clkr = Sheet("clkr.kicad_sch", "R-channel clock tree: U303 root + 2 leaves -> MCLKR01..16", "A1")
     som = Sheet("som.kicad_sch", "SoM carrier: J3 power/config, 12 V feed, JTAG, boot straps", "A1")
     ctrl = Sheet("ctrl.kicad_sch", "Control plane: AP isolation barrier, temperature sensors, LEDs, rail telemetry", "A1")
     out = Sheet("out.kicad_sch", "Output routing: K4 mute relays, unmute gate, XLR (both channels)", "A3")
-    xlat = Sheet("xlat.kicad_sch", "Level translators: 16 x SN74AXC8T245, DATnn_1V8 / DATRnn_1V8 -> DATnn / DATRnn (3.3 V)", "A2")
+    xlat = Sheet("xlat.kicad_sch", "Moat: 22 x ISO6760FDWR isolators (11/ch), DATnn_1V8 -> DATnn on the GND_FPGA | analog barrier (3.3 V)", "A2")
     xlat.name = "XLAT"
     power = Sheet("power.kicad_sch", "Power entry: pre-reg harness Conn2/Conn3, V33FF supervisor, PG_ALL wired-AND", "A1")
     power.name = "POWER"
@@ -2622,18 +2648,18 @@ def main():
               " No carrier 1.8 V regulator (same arrangement as VCCIO_65_EX on the ACVU13P). VERIFY: are all VCCIO pins one onboard rail, or separate bank groups?", 20, 17)
     fpga.text("Clock tree (bom 1.1, item 15 option 2): no mux chip. Y301 (49.152) / Y302 (45.1584) CCHD-957 enabled one at a time via E/D (clk_sel -> Y302, !clk_sel -> Y301 through U301 LVC1G04;"
               " clk_sel pulled low = 48k family default), outputs joined through 33 R each on the XOCLK net -> root U302 (this channel; R channel root U303 on the R sheet, same net) -> 8 leaves"
-              " U304..U311 -> 64 FF clocks MCLK01..64, 33 R at every driver pin. FPGA mclk = U312 LVC1G125 copy of XOCLK -> 100/120 divider -> J4-B4 (B94_L6_P / F11, mclk_p) as LVCMOS18 single-ended"
+              " U304..U305 -> 16 FF clocks MCLK01..16, 33 R at every driver pin. FPGA mclk = U312 LVC1G125 copy of XOCLK -> 100/120 divider -> J4-B4 (B94_L6_P / F11, mclk_p) as LVCMOS18 single-ended"
               " (FPGA XDC: IBUF, not IBUFDS - TODO). CCHD-957 verified (Rev N, 2026-10-08): E/D <= 0.3 Vcc -> output High Z (tri-state/standby, 200 ns disable, 1.5 mA), open/>= 0.7 Vcc -> active; pinout 1 E/D 2 GND 3 OUT 4 Vcc; footprint bfdac:Crystek_CCHD-957.", 20, 22)
     # --- connectors (J4 = cascode_l/r + mclk diff pair; J1 = control plane; J2 = cf flash + JTAG + SYSMON)
     k, v = fp_("j")
     J, used = som_used()
     for u in range(4):
-        fpga.place(LIB("ACKU15S_J4"), "J4", v, 60 + 90 * u, 100, conn_nets(J, used, "J4", G, GND), unit=u + 1, **k)
+        fpga.place(LIB("ACKU15S_J4"), "J4", v, 60 + 90 * u, 100, conn_nets(J, used, "J4", G, G("gnd_fpga")), unit=u + 1, **k)
         fpga.place(LIB("ACKU15S_J1"), "J1", v, 440 + 90 * u, 100, conn_nets(J, used, "J1", G, GND), unit=u + 1, **k)
         fpga.place(LIB("ACKU15S_J2"), "J2", v, 820 + 90 * u, 100, conn_nets(J, used, "J2", G, GND), unit=u + 1, **k)
     fpga.text("J1 control-plane pins (banks 90/91, xdc s4-7/10/5b) -> CTRL sheet: SPI_XMOS_SCLK/CS_N/MOSI/MISO (XMOS bus via U501) + SPI_AP_SCLK/CS_N/MOSI/MISO/IRQ_N (host-AP bus via U509/U513, dual-SPI 2026-11-14), FPGA_IRQ_N, EXT_RST_N, I2S_BCLK/LRCLK/DATA + I2S_DATA2 (dual source 2026-11-20: XMOS + AP McASP0, FPGA src-select),"
               " RLY_LINE_MUTE (-> OUT sheet unmute gate), PG_ALL, LED_DBG0..3, TEST_SELECT_N/STEP_N/LED, CLK_SEL (J1-A1).  No-connect by ruling: mclk_n (J4 pair reserved), relay_level[0:1] (driven 0 - struck bom-7 level relays), led_status (on-module LED1)."
-              " DAT01..64/DATR01..64 = both cascode buses on J4 banks 69/70/71/93/94 (col-mirrored so each channel's drive leaves the SoM on its own half of the analog-edge connector) -> the 64 L/R CELL sheets (root). MCLK_FPGA on J4-B4/B94_L6_P. JTAG_* from J2 -> SOM sheet header.", 20, 27)
+              " DAT01..64/DATR01..64 = both cell buses on J4 banks 69/70/71/93/94 (col-mirrored so each channel's drive leaves the SoM on its own half of the analog-edge connector) -> XLAT moat (ISO6760) -> the 64 L/R CELL sheets (root). MCLK_FPGA on J4-B4/B94_L6_P. JTAG_* from J2 -> SOM sheet header.", 20, 27)
     # --- oscillators, enable mux, FPGA copy
     kr_, vr_ = fp_("rser")
     kc_, vc_ = fp_("cdec")
@@ -2663,15 +2689,16 @@ def main():
     kc, vc = fp_("cdec")
     fanpins = lambda cin, outs: dict([("CLKIN", cin), ("1G", ("L", "OE")), ("VDD", G("v33clk")), ("GND", GND)] +
                                      [("Y%d" % i, o) for i, o in enumerate(outs)])
-    def fanout(sh, root_ref, r_in, r_oe, leaf_refs, leaf_rs, ser0, cap0, mclk, x=0, y=0):
-        """XOCLK -> r_in 33 R -> root -> 8 x (33 R -> leaf -> 8 x 33 R -> mclk%02d).  Refs: root_ref, leaf_refs[8],
-        r_in/r_oe, leaf_rs[8] (leaf input series), ser0.. (64 output series), cap0.. (3 per device)."""
+    def fanout(sh, root_ref, r_in, r_oe, leaf_refs, leaf_rs, ser0, cap0, mclk, x=0, y=0, nleaf=8):
+        """XOCLK -> r_in 33 R -> root -> nleaf x (33 R -> leaf -> 8 x 33 R -> mclk%02d).  Refs: root_ref, leaf_refs[nleaf],
+        r_in/r_oe, leaf_rs[nleaf] (leaf input series), ser0.. (8*nleaf output series), cap0.. (3 per device).
+        RESCELL 2026-12-14: nleaf = 2 (16 pkg clocks per channel - struck leaves U306..U311 / U332..U337 + dead 33 R)."""
         sh.place("Device:R", r_in, vr, x + 215, y + 350, {"1": G("xoclk"), "2": ("L", "ROOT_IN")}, **kr)
         sh.place("Device:R", r_oe, vp, x + 235, y + 300, {"1": G("v33clk"), "2": ("L", "OE")}, **kp)
         sh.place(LIB("LMK1C1108"), root_ref, vf, x + 260, y + 350, fanpins(("L", "ROOT_IN"), [("L", "LEAF%d" % i) for i in range(8)]), **kf)
         for i in range(3):
             sh.place("Device:C", "C%d" % (cap0 + i), vc, x + 250 + 12 * i, y + 390, {"1": G("v33clk"), "2": GND}, **kc)
-        for lf in range(8):
+        for lf in range(nleaf):
             x0, y0 = x + 380 + (lf % 4) * 108, y + 330 + (lf // 4) * 90
             sh.place("Device:R", leaf_rs[lf], vr, x0 - 30, y0, {"1": ("L", "LEAF%d" % lf), "2": ("L", "LEAF%dR" % lf)}, **kr)
             sh.place(LIB("LMK1C1108"), leaf_refs[lf], vf, x0, y0,
@@ -2682,11 +2709,11 @@ def main():
                          {"1": ("L", "L%dY%d" % (lf, i)), "2": G("%s%02d" % (mclk, n + 1))}, **kr)
             for i in range(3):
                 sh.place("Device:C", "C%d" % (cap0 + 3 + 3 * lf + i), vc, x0 - 30 + 12 * i, y0 + 35, {"1": G("v33clk"), "2": GND}, **kc)
-    fanout(fpga, "U302", "R306", "R307", ["U3%02d" % (lf + 4) for lf in range(8)], ["R31%d" % lf for lf in range(8)], 400, 321, "MCLK")
-    fpga.text("R channel: XOCLK -> R350 33 R -> U303 root -> U330..U337 -> MCLKR01..64 on the CLKR sheet (same tree, same V33CLK).", 200, 320)
+    fanout(fpga, "U302", "R306", "R307", ["U3%02d" % (lf + 4) for lf in range(2)], ["R31%d" % lf for lf in range(2)], 400, 321, "MCLK", nleaf=2)
+    fpga.text("R channel: XOCLK -> R350 33 R -> U303 root -> U330..U331 -> MCLKR01..16 on the CLKR sheet (rescell: 2 leaves, same V33CLK).", 200, 320)
     clkr.text("R-channel clock tree (bom 1.1): identical to the L tree on the FPGA sheet. XOCLK (global, from Y301/Y302 via 33 R each) -> R350 33 R -> U303 LMK1C1108 root"
-              " -> 8 x 33 R -> U330..U337 leaves -> 64 x 33 R -> MCLKR01..64 (R CELL sheets). OE pull-up R351; 100n per VDD pin; V33CLK rail.", 20, 17)
-    fanout(clkr, "U303", "R350", "R351", ["U3%02d" % (30 + lf) for lf in range(8)], ["R36%d" % lf for lf in range(8)], 600, 370, "MCLKR", x=-150, y=-250)
+              " -> 2 x 33 R -> U330..U331 leaves -> 16 x 33 R -> MCLKR01..16 (R CELL sheets, one per 374A pkg - rescell 2026-12-14). OE pull-up R351; 100n per VDD pin; V33CLK rail.", 20, 17)
+    fanout(clkr, "U303", "R350", "R351", ["U3%02d" % (30 + lf) for lf in range(2)], ["R36%d" % lf for lf in range(2)], 600, 370, "MCLKR", x=-150, y=-250, nleaf=2)
     # --- V33CLK POL LDO on the CLKR sheet (dual-mono 17(m3): the LDO lives with the clock tree it feeds;
     # the tree is physically one fanout set, so V33CLK is a single board rail).  LT3045 from V4P3:
     # SET = 100 uA x 33.2k = +3.32 V; PGFB 90.9k/10k + 1 nF (mandatory - below 0.30 V PGFB the SET current
@@ -2714,7 +2741,7 @@ def main():
     tp(clkr, "TP341", 90, 575, G("v4p3_la"))
     tp_stub(clkr, "TP342", "R845", 130, 575, G("xoclk"), "TP_XOCLK", pw_)
     tp_stub(clkr, "TP343", "R846", 180, 575, G("mclkr01"), "TP_MCLKR01", pw_)
-    tp_stub(clkr, "TP344", "R847", 230, 575, G("mclkr64"), "TP_MCLKR64", pw_)
+    tp_stub(clkr, "TP344", "R847", 230, 575, G("mclkr16"), "TP_MCLKR16", pw_)
     tp(clkr, "TP345", 280, 575, GND)
     tp(clkr, "TP346", 310, 575, GND)
 
@@ -2753,7 +2780,7 @@ def main():
     fpga.text("TEST POINTS (rule b): MCLK_FPGA / MCLK leaves through 1k -> 1.0 mm pad; CLK_SEL + GND on hook pads.", 620, 580)
     tp_stub(fpga, "TP300", "R327", 1200, 60, G("mclk_fpga"), "TP_MCLK_FPGA", pw_)
     tp_stub(fpga, "TP301", "R328", 1200, 90, G("mclk01"), "TP_MCLK01", pw_)
-    tp_stub(fpga, "TP302", "R329", 1200, 120, G("mclk64"), "TP_MCLK64", pw_)
+    tp_stub(fpga, "TP302", "R329", 1200, 120, G("mclk16"), "TP_MCLK16", pw_)
     tp(fpga, "TP303", 1230, 150, G("clk_sel"))
     tp(fpga, "TP304", 1230, 180, GND)
 
@@ -2821,10 +2848,10 @@ def main():
     # Side A = carrier power (V12SOM A1-A20 + GND + V33_IF_IN A57-A60); side B = AP domain.
     k, v = cp_("jap")
     place_pcie(ctrl, "J506", v, gconn(pcie_conn1_map()), "x16", 40, 60, 60, **k)
-    k, v = cp_("rpu10k"); ctrl.place("Device:R", "R501", v, 75, 130, {"1": G("VAP_IO"), "2": G("AP_RST_N")}, **k)
+    k, v = cp_("rpu10k"); ctrl.place("Device:R", "R626", v, 75, 130, {"1": G("VAP_IO"), "2": G("AP_RST_N")}, **k)
     # isolators: side 1 (AP) on the left, side 2 (FPGA) on the right
     k, v = cp_("isoC")
-    ctrl.place(LIB("MAX22445"), "U501", v, 130, 70,
+    ctrl.place(LIB("MAX22445"), "U625", v, 130, 70,
                {"VDDA": G("VAP_IO"), "GNDA": G("GND_AP"), "GNDAB": G("GND_AP"), "ENA": G("VAP_IO"),
                 "IN1": G("XMOS_SPI_SCLK"), "IN2": G("XMOS_SPI_CS_N"), "IN3": G("XMOS_SPI_MOSI"), "OUT4": G("XMOS_SPI_MISO"),
                 "VDDB": G("v18"), "GNDB": GND, "GNDBB": GND, "ENB": G("v18"),
@@ -2861,10 +2888,10 @@ def main():
                 "VDDB": G("VAP_IO"), "GNDB": G("GND_AP"), "GNDBB": G("GND_AP"), "ENB": G("VAP_IO"),
                 "OUT1": G("AP_SPI_IRQ_N"), "OUT2": ("NC", ""), "OUT3": ("NC", ""), "IN4": G("GND_AP")}, **k)
     k, v = cp_("rpu2k2")
-    ctrl.place("Device:R", "R502", v, 95, 200, {"1": G("VAP_IO"), "2": G("AP_SDA")}, **k)
-    ctrl.place("Device:R", "R503", v, 110, 200, {"1": G("VAP_IO"), "2": G("AP_SCL")}, **k)
-    ctrl.place("Device:R", "R504", v, 150, 200, {"1": G("V33D"), "2": G("SENS_SDA")}, **k)
-    ctrl.place("Device:R", "R505", v, 165, 200, {"1": G("V33D"), "2": G("SENS_SCL")}, **k)
+    ctrl.place("Device:R", "R627", v, 95, 200, {"1": G("VAP_IO"), "2": G("AP_SDA")}, **k)
+    ctrl.place("Device:R", "R623", v, 110, 200, {"1": G("VAP_IO"), "2": G("AP_SCL")}, **k)
+    ctrl.place("Device:R", "R624", v, 150, 200, {"1": G("V33D"), "2": G("SENS_SDA")}, **k)
+    ctrl.place("Device:R", "R625", v, 165, 200, {"1": G("V33D"), "2": G("SENS_SCL")}, **k)
     # decoupling: one 100n per isolator supply pin (side 1 to GND_AP, side 2 to GND)
     k, v = cp_("c100n")
     for i, y in enumerate((70, 110, 145, 175)):
@@ -2892,7 +2919,7 @@ def main():
         ctrl.place("Transistor_BJT:MMBT3904", "Q50%d" % (1 + i), vq, x0, 95, {"B": ("L", "QB%d" % i), "E": GND, "C": ("L", "LK%d" % i)}, **kq)
         ctrl.place("Device:LED", "D50%d" % (1 + i), vd, x0, 80, {"K": ("L", "LK%d" % i), "A": ("L", "LA%d" % i)}, **kd)
         ctrl.place("Device:R", "R52%d" % i, vr, x0, 68, {"1": G("V33D"), "2": ("L", "LA%d" % i)}, **kr)
-    ctrl.text("RLY_LINE_MUTE (J1-A13 / E4) terminates on the OUT sheet (bom 7): U602 AND gate with FPGA_DONE and PG_ALL -> UNMUTE_EN -> U601 ULN2003V12 inputs AND U603 TPS7A2033 EN (V33RLY coil rail). relay_level[1:0] struck (digital level); pins reused for SPI_AP_IRQ_N/PG_ALL. relay_hp_mute/hp_rails removed 2026-11-14 (no headphone stage).", 230, 130)
+    ctrl.text("RLY_LINE_MUTE (J1-A13 / E4) terminates on the OUT sheet (bom 7): U602 AND gate (V18 / GND_FPGA domain) with FPGA_DONE and PG_ALL -> UNMUTE_EN -> XLAT moat ISO6760 -> UNMUTE_EN_A (analog) -> U601 ULN2003V12 inputs AND U603 TPS7A2033 EN (V33RLY coil rail). relay_level[1:0] struck (digital level); pins reused for SPI_AP_IRQ_N/PG_ALL. relay_hp_mute/hp_rails removed 2026-11-14 (no headphone stage).", 230, 130)
 
     # ---------------- V33D board rail + dual UCD90120A rail telemetry (bom 17(m2)/(m3); two devices with
     # distinct resistor-strapped PMBus addresses, user ruling 2026-10-12).  TELEMETRY ONLY: the UCDs are not
@@ -2919,16 +2946,15 @@ def main():
               " V33FB -> V33D (3.3 V feedback sense) ** VERIFY V33FB/CNTRL/TRCK strapping **. J505 = DNP bring-up header (3V3/SCL/SDA/GND).", 20, 290)
     MONC = {"100k": "1003", "10k": "1002", "49.9k": "4992", "20k": "2002"}
     ucd_mons = {
-        "U510": [("v_roff_l", "100k", "10k", 0), ("p15a_l", "100k", "10k", 0), ("ve1_l", "49.9k", "10k", 0),
-                  ("p5a_l", "20k", "20k", 0), ("v33clk", "20k", "20k", 0), ("v33ff_l", "20k", "20k", 0),
-                  ("n15a_l", "100k", "10k", 1), ("vee15_l", "100k", "10k", 1), ("v33rly", "20k", "20k", 0),
+        # RESCELL 2026-12-14: v_roff/ve1/p5a/vee15 struck; vref_dac_x added.  10/13 pins used per UCD now.
+        "U510": [("vref_dac_l", "49.9k", "10k", 0), ("p15a_l", "100k", "10k", 0),
+                  ("v33clk", "20k", "20k", 0), ("v33ff_l", "20k", "20k", 0),
+                  ("n15a_l", "100k", "10k", 1), ("v33rly", "20k", "20k", 0),
                   ("p16a", "100k", "10k", 0), ("n16a", "100k", "10k", 1), ("v8p3", "49.9k", "10k", 0),
                   ("v4p3_la", "20k", "20k", 0)],
-        # UCD MON is a 13-pin budget: v8p3's duplicate entry drops to make room for v33ff_r
-        # (v8p3 stays monitored on U510); V4P3_LC is UNMONITORED for now - OPEN: re-allocate MON pins.
-        "U511": [("v_roff_r", "100k", "10k", 0), ("p15a_r", "100k", "10k", 0), ("ve1_r", "49.9k", "10k", 0),
-                  ("p5a_r", "20k", "20k", 0), ("v33d", "20k", "20k", 0), ("v18", "20k", "20k", 0),
-                  ("n15a_r", "100k", "10k", 1), ("vee15_r", "100k", "10k", 1), ("v12som", "100k", "10k", 0),
+        "U511": [("vref_dac_r", "49.9k", "10k", 0), ("p15a_r", "100k", "10k", 0),
+                  ("v33d", "20k", "20k", 0), ("v18", "20k", "20k", 0),
+                  ("n15a_r", "100k", "10k", 1), ("v12som", "100k", "10k", 0),
                   ("p16a", "100k", "10k", 0), ("n16a", "100k", "10k", 1), ("v33ff_r", "20k", "20k", 0),
                   ("v4p3_ra", "20k", "20k", 0)]}
     for ui, uref in enumerate(("U510", "U511")):
@@ -3394,11 +3420,11 @@ def main():
         return dict(footprint=fp, mpn=mpn, descr=ds), v
     out.text("OUTPUT ROUTING (bom 7, user rulings 2026-10-07): electromechanical relays, no MEMS (ADGM3144 rejected: +-10 V stand-off vs 48 V phantom, 150 V HBM at the XLR, open-only = cannot ground the muted output)."
              " Level select 2/4/6 Vrms is DIGITAL (LEVEL register caps VOLUME; SNR 132.8 / 129.3 / 123.3 dB0 sim) - K1/K2 and the R0 tap string are struck: with the V-stage gone (ruling 2) an analog"
-             " tap would be a load-dependent divider (-1.7 dB at 600 R) or a switched R_f that moves the 0 V output DC and adds up to +3.1 W held. Build-out 10 R per leg outside the loop (default, revisit).", 20, 17)
-    out.text("K4 = Omron G6K-2F-Y DC3 (2 Form C, single-side stable, 3 V / 33 mA / 100 mW held per channel; DC12 -> DC3 2026-10-10, 12 V is SoM-only): COM = XLR pin, NO = I/V output via 10 R, NC = GND. Coil OFF = XLR grounded and amp disconnected -"
-             " muted with no power, no FPGA, no pulse; the I/V output sits at 0 V DC (R_off null) so unmute is thump-free. Unmute requires RLY_LINE_MUTE (GPIO) AND FPGA_DONE (J3 C52 SELECTMAP_DONE,"
+             " tap would be a load-dependent divider (-1.7 dB at 600 R) or a switched R_f that moves the 0 V output DC and adds up to +3.1 W held. REV B: the MFB V-stage returns, level select stays DIGITAL (per rev B spec).", 20, 17)
+    out.text("K4 = Omron G6K-2F-Y DC3 (2 Form C, single-side stable, 3 V / 33 mA / 100 mW held per channel; DC12 -> DC3 2026-10-10, 12 V is SoM-only): COM = XLR pin, NO = Stage-2 output via 24.9 R, NC = GND. Coil OFF = XLR grounded and amp disconnected -"
+             " muted with no power, no FPGA, no pulse; OUT_P/M sit at 0.000 V DC (REV B: MFB strips the +1.65 V CM and the U501 servos keep both axes nulled, sense taps pre-relay) so unmute is thump-free. Unmute requires RLY_LINE_MUTE (GPIO) AND FPGA_DONE (J3 C52 SELECTMAP_DONE,"
              " 1.8 V bank 0) AND PG_ALL (wired-AND power-good: every LDO PG + TPS3890, pull-up to V18 on the POWER sheet - bom 17(m)). U602 SN74LVC1G11 at V18 (1.65-5.5 V part)"
-             " -> U601 ULN2003V12 (1.8 V inputs, flyback COM = V33RLY; one package serves both channels, inputs 3-7 grounded). Coils on V33RLY = U603 TPS7A2033 from the 4.3 V pre-reg, EN = UNMUTE_EN:"
+             " -> U601 ULN2003V12 (flyback COM = V33RLY; one package serves both channels, inputs 3-7 grounded). Coils on V33RLY = U603 TPS7A2033 from the 4.3 V pre-reg, EN = UNMUTE_EN_A (post-moat):"
              " the coil rail does not exist until DONE AND PG_ALL AND GPIO (second mute path, survives a shorted U601 output) and its 33 mA steps / flyback never touch V33D (bom 7, 17(e)).", 20, 24)
     out.text("XLR J601/J602 = Neutrik NC3MD-H-B (LOCKED 2026-10-10: D-size black metal shell, gold, horizontal PCB; footprint bfdac:Neutrik_NC3MD-H from the Neutrik drawing - flange reaches 3 mm below the board, board edge >= 20.2 mm in front of the pin row)"
              " Pin 1 = shield, G = shell (both GND here; chassis-vs-signal ground split is a layout/grounding-plan decision - the metal shell bonds to the chassis through the panel screws), 2 = hot (OUT_P), 3 = cold (OUT_M)."
@@ -3415,23 +3441,26 @@ def main():
                    "6": ("L", "XLR_COLD_%s" % ch), "5": ("L", "OBM_%s" % ch), "7": GND}, **kk)
         out.place("Connector_Audio:XLR3_Ground", "J60%d" % (1 + i), vx, 160, y,
                   {"1": GND, "2": ("L", "XLR_HOT_%s" % ch), "3": ("L", "XLR_COLD_%s" % ch), "G": GND}, **kx)
+        krf, vrf = op_("crf")
+        out.place("Device:C", "C%d" % (604 + 2 * i), vrf, 135, y - 8, {"1": ("L", "XLR_HOT_%s" % ch), "2": GND}, **krf)
+        out.place("Device:C", "C%d" % (605 + 2 * i), vrf, 135, y + 13, {"1": ("L", "XLR_COLD_%s" % ch), "2": GND}, **krf)
     # unmute gate + coil driver (shared by both channels)
     k, v = op_("and3")
-    out.place("74xGxx:74LVC1G11", "U602", v, 60, 230, {"1": G("RLY_LINE_MUTE"), "3": G("FPGA_DONE"), "6": G("PG_ALL"), "4": ("L", "UNMUTE_EN"), "VCC": G("v18"), "GND": GND}, **k)
-    k, v = op_("c100n"); out.place("Device:C", "C601", v, 85, 245, {"1": G("v18"), "2": GND}, **k)
+    out.place("74xGxx:74LVC1G11", "U602", v, 60, 230, {"1": G("RLY_LINE_MUTE"), "3": G("FPGA_DONE"), "6": G("PG_ALL"), "4": G("unmute_en"), "VCC": G("v18"), "GND": G("gnd_fpga")}, **k)
+    k, v = op_("c100n"); out.place("Device:C", "C631", v, 85, 245, {"1": G("v18"), "2": G("gnd_fpga")}, **k)
     k, v = op_("uln")
     out.place("Transistor_Array:ULN2003A", "U601", v, 130, 230,
-              {"I1": ("L", "UNMUTE_EN"), "I2": ("L", "UNMUTE_EN"), "I3": GND, "I4": GND, "I5": GND, "I6": GND, "I7": GND,
+              {"I1": G("unmute_en_a"), "I2": G("unmute_en_a"), "I3": GND, "I4": GND, "I5": GND, "I6": GND, "I7": GND,
                "GND": GND, "COM": G("v33rly"), "O1": ("L", "KC_L"), "O2": ("L", "KC_R"),
                "O3": ("NC", ""), "O4": ("NC", ""), "O5": ("NC", ""), "O6": ("NC", ""), "O7": ("NC", "")}, **k)
     # dedicated relay-coil LDO: V4P3_RB -> 3.3 V V33RLY (bom 17n: coil steps + flyback on their own pre-reg
     # branch, away from the clock/FF branches), enabled by the same UNMUTE_EN that drives U601
     k, v = op_("ldorly")
     out.place("Regulator_Linear:TPS7A20xxxDBV", "U603", v, 200, 230,
-              {"IN": G("v4p3_rb"), "GND": GND, "EN": ("L", "UNMUTE_EN"), "NC": ("NC", ""), "OUT": G("v33rly")}, **k)
+              {"IN": G("v4p3_rb"), "GND": GND, "EN": G("unmute_en_a"), "NC": ("NC", ""), "OUT": G("v33rly")}, **k)
     k, v = op_("c1u")
-    out.place("Device:C", "C602", v, 180, 245, {"1": G("v4p3_rb"), "2": GND}, **k)
-    out.place("Device:C", "C603", v, 220, 245, {"1": G("v33rly"), "2": GND}, **k)
+    out.place("Device:C", "C632", v, 180, 245, {"1": G("v4p3_rb"), "2": GND}, **k)
+    out.place("Device:C", "C633", v, 220, 245, {"1": G("v33rly"), "2": GND}, **k)
     out.text("PG_ALL: open-drain wired-AND rail power-good (13 x LDO PG + TPS3890 on V33FF, 10k pull-up to V18 on the POWER sheet) - high = every rail in"
              " regulation. Hardware path, firmware-independent: the UCD90120A telemetry parts are NOT in this chain (bom 17(m)/(m2)).", 20, 265)
 
@@ -3442,35 +3471,48 @@ def main():
                                      ("fpga_done", "tht"), ("pg_all", "tht"),
                                      ("out_p_l", "pad"), ("out_m_l", "pad"), ("out_p_r", "pad"), ("out_m_r", "pad"))):
         tp(out, "TP60%d" % i, 275, 40 + 24 * i, G(net), kind=kind)
-    tp(out, "TP609", 275, 40 + 24 * 9, ("L", "UNMUTE_EN"))
+    tp(out, "TP609", 275, 40 + 24 * 9, G("unmute_en_a"))
     tp(out, "TP610", 275, 40 + 24 * 10, GND)
     tp(out, "TP611", 315, 40 + 24 * 10, GND)
 
-    # ---------------- level-translator sheet (bom 1.2 U440-U455): 8 octal AXC8T245 per channel, cells 8g+1..8g+8 on device g
-    xlat.text("SN74AXC8T245 x16 (bom 1.2, VQFN RHL ruled 2026-10-10): FPGA LVCMOS18 data from J4 (DATnn_1V8 = cascode_l, DATRnn_1V8 = cascode_r) -> 3.3 V DATnn / DATRnn"
-              " -> the 128 CELL sheets (LVC1G74 D). DIR1/DIR2 tied to VCCA (A->B), /OE to GND, PAD to GND. A side on V18 (SoM VCCIO, not generated here), B side on V33FF_L / V33FF_R (per-channel ADP7158, this sheet)."
-              " Layout (bom 1.2): place at the SoM connectors on the FPGA side; FPGA pin -> A input +-2.5 mm within a group and across all 16; B output -> LVC1G74 D per the cell-array rule.", 20, 17)
-    kx, vx = fp_("axc8")
+    # ---------------- MOAT sheet (rescell 2026-12-14): 16 x SN74AXC8T245 STRUCK -> 11 x ISO6760FDWR per channel.
+    #   FPGA LVCMOS18 data from J4 (DATnn_1V8) crosses the isolation barrier -> DATnn (3.3 V, cell 374A D).
+    #   Primary side sits on the NEW GND_FPGA island (J4's ground pins partition there); VDD1 = V18 (SoM
+    #   VCCIO), VDD2 = V33FF_L / V33FF_R (per-channel ADP7158 - keeps iso transition current off V_REF_DAC).
+    #   ISO6760F = fail-safe LOW: unpowered -> muted for UNMUTE_EN, harmless idle-low for the cell selects.
+    #   Pkgs 0..9 carry sel 6g+1..6g+6; pkg 10 carries sel 61..64 + UNMUTE_EN (L crosses to UNMUTE_EN_A;
+    #   R's crossing is wired but NC) + 1 spare.
+    xlat.text("ISO6760FDWR x22 (rescell moat, user ruling 2026-12-14): J4 LVCMOS18 -> isolation barrier -> 3.3 V DATnn -> cell 374A D."
+              " Side 1 on GND_FPGA island + V18 (SoM); side 2 on analog GND + V33FF_x. 100n decoupling each side per pkg."
+              " Layout: isolators span the GND_FPGA/analog-GND moat gap; keep a solid keep-out under the barrier, inputs grouped"
+              " to J4 like the old translator rule.", 20, 17)
+    kx, vx = fp_("iso6760")
     kca, vca = fp_("cxa")
     kcb, vcb = fp_("cxb")
-    kfb, vfb = fp_("fbx")
-    for gi, (dat, u0) in enumerate((("DAT", 440), ("DATR", 448))):
-        xlat.text("%s channel: %snn_1V8 -> %snn, U%d..U%d" % ("LR"[gi], dat, dat, u0, u0 + 7), 20 + gi * 290, 28)
-        for g in range(8):
-            x, y = 60 + gi * 290 + (g % 2) * 140, 60 + (g // 2) * 95
-            vxb = "VXB%d" % (u0 + g)
-            nets = {"VCCA": G("v18"), "DIR1": G("v18"), "DIR2": G("v18"), "VCCB": ("L", vxb), "~{OE}": GND, "GND": GND, "PAD": GND}
-            for i in range(1, 9):
-                nets["A%d" % i] = G("%s%02d_1V8" % (dat, 8 * g + i))
-                nets["B%d" % i] = G("%s%02d" % (dat, 8 * g + i))
-            xlat.place(LIB("SN74AXC8T245"), "U%d" % (u0 + g), vx, x, y, nets, **kx)
-            xlat.place("Device:C", "C%d" % (u0 + g), vca, x - 40, y + 20, {"1": G("v18"), "2": GND}, **kca)
-            xlat.place("Device:FerriteBead", "FB%d" % (u0 + g), vfb, x + 40, y - 20, {"1": G("v33ff_l" if gi == 0 else "v33ff_r"), "2": ("L", vxb)}, **kfb)
-            xlat.place("Device:C", "C%d" % (u0 + g + 20), vcb, x + 40, y + 20, {"1": ("L", vxb), "2": GND}, **kcb)
-            fx, fy = snap(x + 55), snap(y - 30)
-            xlat.power("power:PWR_FLAG", "PWR_FLAG", fx, fy, "#FLG")
-            xlat.wire(fx, fy, fx, fy + 2.54)
-            xlat.label(vxb, fx, fy + 2.54, 0, "L")
+    for gi, (dat, u0, v33) in enumerate((("DAT", 400, "v33ff_l"), ("DATR", 440, "v33ff_r"))):
+        xlat.text("%s channel: %snn_1V8 -> %snn, U%d..U%d (11 pkgs: 60 sel in pkgs 0-9, pkg 10 = sel 61-64 + UNMUTE_EN + spare)"
+                  % ("LR"[gi], dat, dat, u0, u0 + 10), 20 + gi * 290, 28)
+        for g in range(11):
+            x, y = 60 + gi * 290 + (g % 3) * 140, 60 + (g // 3) * 95
+            nets = {"VDD1": G("v18"), "GND1": G("gnd_fpga"), "VDD2": G(v33), "GND2": GND}
+            sigs = (["%s%02d" % (dat, 6 * g + i) for i in range(1, 7)] if g < 10
+                    else ["%s%02d" % (dat, i) for i in range(61, 65)] + ["UNMUTE", ""])
+            for cnum, s in enumerate(sigs, 1):
+                if s == "":
+                    nets["IN%d" % cnum] = G("gnd_fpga"); nets["OUT%d" % cnum] = ("NC", "")
+                elif s == "UNMUTE":
+                    nets["IN%d" % cnum] = G("unmute_en")
+                    nets["OUT%d" % cnum] = G("unmute_en_a") if gi == 0 else ("NC", "")
+                else:
+                    nets["IN%d" % cnum] = G(s + "_1V8"); nets["OUT%d" % cnum] = G(s)
+            xlat.place(LIB("ISO6760"), "U%d" % (u0 + g), vx, x, y, nets, **kx)
+            xlat.place("Device:C", "C%d" % (u0 + g), vca, x - 40, y + 20, {"1": G("v18"), "2": G("gnd_fpga")}, **kca)
+            xlat.place("Device:C", "C%d" % (u0 + g + 20), vcb, x + 40, y + 20, {"1": G(v33), "2": GND}, **kcb)
+    # GND_FPGA island flag (island driven by the J4 connector ground pins, partitioned there per the moat ruling)
+    fx, fy = snap(430), snap(40)
+    xlat.power("power:PWR_FLAG", "PWR_FLAG", fx, fy, "#FLG")
+    xlat.wire(fx, fy, fx, fy + 2.54)
+    xlat.label("GND_FPGA", fx, fy + 2.54, 0, "G")
 
     # --- V33FF POL LDO on the XLAT sheet (dual-mono 17(m3): the LDO lives with its heaviest load - the 16
     # translator B-sides + per-cell FF islands via FB).  ADP7158ACPZ-3.3 (2 A, 1.7 nV/rtHz) from V4P3;
@@ -3518,7 +3560,7 @@ def main():
     # User ruling: POL LDOs live on the sheets they feed - nothing here consumes a POL rail.
     power.text("PRE-REG ENTRY (bom 17(d)/(l)/(n), option B + per-branch V4P3 2026-10-xx): pre-reg rails enter on two PCIe x4 card-edge"
                " sites - J603 north-center carries the L-branches, J604 south-center the R-branches. Shared rails (one source, two"
-               " destinations): P16A (+16.2 V -> +15 V-class POLs), N16A (-16.2 V -> N15A/VEE15), V8P3 (+8.3 V -> VE1). V4P3 is FIVE"
+               " destinations): P16A (+16.2 V -> +15 V-class POLs), N16A (-16.2 V -> N15A), V8P3 (+8.3 V -> V_REF_DAC, rescell 2026-12-14). V4P3 is FIVE"
                " INDEPENDENT TPS7A4501 outputs on the PREREG sheet, never tied together: V4P3_LA -> V33CLK + P5A_L, V4P3_LB -> V33D + P5A_R,"
                " V4P3_LC -> V33FF_L (FF bank split per channel 2026-10-12), V4P3_RA -> V33FF_R, V4P3_RB -> V33RLY (bom 17o).", 20, 17)
     k, v = pw_("pwrc")
@@ -3532,7 +3574,7 @@ def main():
     for i, rail in enumerate(("p16a", "n16a", "v8p3", "v4p3_la", "v4p3_lb", "v4p3_lc", "v4p3_ra", "v4p3_rb")):
         power.place("Device:C", "C17%d" % (0 + i), v, 100 + 12 * i, 95, {"1": G(rail), "2": GND}, **k)
         power.place("Device:C", "C172%d" % i, v, 200 + 12 * i, 95, {"1": G(rail), "2": GND}, **k)
-    power.text("PG_ALL = wired-AND of every POL power-good, HARDWARE ONLY (bom 17(m)): 8 x LT3045 + 4 x LT3094 + V33CLK LT3045 PG pins"
+    power.text("PG_ALL = wired-AND of every POL power-good, HARDWARE ONLY (bom 17(m)): 6 x LT3045 + 2 x LT3094 + V33CLK LT3045 PG pins"
                " (open-collector) + U1701/U1702 TPS3890 RESETs (one per V33FF bank); pull-up R1701 10k to V18 (SoM rail - sets the 1.8 V logic level for U602 and the FPGA IO)."
                " High = all analog + clock rails in regulation -> OUT sheet U602 unmute gate (with RLY_LINE_MUTE + FPGA_DONE) and FPGA J1-B7/N29 (PG_ALL)"
                " for the soak/unmute sequencer. The UCD90120A monitors on CTRL are TELEMETRY ONLY - a blank UCD cannot unmute or hold the output.", 20, 150)
@@ -3598,13 +3640,11 @@ def main():
                  ("V12SOM", "20.5k", "2052", False), ("V33CLK", "3.01k", "3011", False),
                  ("V33FF_L", "3.01k", "3011", False), ("V33FF_R", "3.01k", "3011", False),
                  ("V33D", "3.01k", "3011", False),
-                 ("V_ROFF_L", "26.7k", "2672", False), ("P15A_L", "26.7k", "2672", False),
-                 ("N15A_L", "26.7k", "2672", True), ("VEE15_L", "26.7k", "2672", True),
-                 ("VE1_L", "10.7k", "1072", False), ("P5A_L", "3.01k", "3011", False),
+                 ("VREF_DAC_L", "3.01k", "3011", False), ("P15A_L", "26.7k", "2672", False),
+                 ("N15A_L", "26.7k", "2672", True),
                  ("V33RLY", "3.01k", "3011", False), ("VAP_IO", "3.01k", "3011", False),
-                 ("V_ROFF_R", "26.7k", "2672", False), ("P15A_R", "26.7k", "2672", False),
-                 ("N15A_R", "26.7k", "2672", True), ("VEE15_R", "26.7k", "2672", True),
-                 ("VE1_R", "10.7k", "1072", False), ("P5A_R", "3.01k", "3011", False)]
+                 ("VREF_DAC_R", "3.01k", "3011", False), ("P15A_R", "26.7k", "2672", False),
+                 ("N15A_R", "26.7k", "2672", True)]
     for i, (rail, value, code, negative) in enumerate(led_rails):
         x, y = 45 + (i % 8) * 65, 155 + (i // 8) * 75
         ret = G("GND_AP") if rail == "VAP_IO" else GND
@@ -3878,7 +3918,7 @@ def main():
         k, v = preg_("cpgfb")
         prereg.place("Device:C", "C%d" % (ob + 51), v, ax + 225, ay + ypos + 12,
                      {"1": ("L", "PGF_%s" % outn), "2": GND}, **k)
-    # --- T903 9 VAC -> V8P3 +8.35 V (single rail feeding both channels' VE1 LDOs)
+    # --- T903 9 VAC -> V8P3 +8.35 V (single rail feeding both channels' V_REF_DAC LDOs, rescell)
     bx9 = 320
     for di, (an, kn) in enumerate((("AC9_1", "VRAW9"), ("AC9_2", "VRAW9"),
                                    ("GND", "AC9_1"), ("GND", "AC9_2"))):
@@ -4339,18 +4379,20 @@ def main():
             " the window decision -> SEL_ARM_D enables the SSR returns -> BYPSG closes S4 last.", 620, 225, size=1.2)
 
     # ---------------- root
-    root.text("BFDAC analog board, locked plant (bfdac_cosim112.cir, 2026-09-24). Two identical channels: 64 current cells each (LVC1G74 + "
-              "DMMT5551 steering) + CORE + P5 TIA + REFS. L: DATnn (J4 -> XLAT sheet AXC8T245) / MCLKnn (FPGA sheet, U302 tree). R: DATRnn (J4 -> XLAT) / MCLKRnn (CLKR sheet, U303 tree)."
-              " Channel-local nets carry _L/_R; rails, REF5/REF5F and GND are shared. R designators = L + offset (cells 2xxx, refs 7xx, tails Q4xx, core/IV +60).", 20, 20)
+    root.text("BFDAC analog board, RESCELL plant (pivot 2026-12-14). Two identical channels: 64 cells each, cell = sel -> 374A D-FF pair"
+              " (Q_m leg via same-package 2G04 inverter) -> 2x 2.2k RG1608P -> cas_p/m -> P5 TIA. 4 cells per 374A pkg (16 pkgs/ch),"
+              " pkg clock MCLK{g+1} global on CORE. L: DATnn (J4 -> XLAT moat ISO6760) / MCLKnn (FPGA sheet, U302 tree, 16 lines)."
+              " R: DATRnn / MCLKRnn (CLKR, U303 tree). Channel-local nets carry _L/_R; rails, REF5/REF5F, GND shared; GND_FPGA is"
+              " the FPGA-side moat island. R designators = L + offset (cells 2xxx, refs 7xx, core/IV +60).", 20, 20)
     page = 2
     for ch, xoff, dat, mclk in (("L", 20, "DAT", "MCLK"), ("R", 440, "DATR", "MCLKR")):
         c = chan[ch]
-        root.text("%s CHANNEL cells 01..64 (%s%s / %s%s)" % (ch, dat, "nn", mclk, "nn"), xoff, 28)
+        root.text("%s CHANNEL cells 01..64 (%s%s; pkg clocks %s%s on CORE)" % (ch, dat, "nn", mclk, "nn"), xoff, 28)
         for n in range(ncell):
             col, row = n % 8, n // 8
             x, y = xoff + col * 50, 32 + row * 30
             root.subsheet("CELL%s%02d" % (ch, n + 1), c["cell"].fname, x, y, 30, 15,
-                          [("D", "L", 0, "G", "%s%02d" % (dat, n + 1)), ("CLK", "L", 1, "G", "%s%02d" % (mclk, n + 1))],
+                          [("D", "L", 0, "G", "%s%02d" % (dat, n + 1))],
                           c["cell_uuids"][n], str(page)); page += 1
     for i, s in enumerate(subsheets):
         root.subsheet(getattr(s, "name", None) or s.title.split(":")[0].split(" - ")[0].upper(), s.fname, 20 + (i % 6) * 90, 290 + (i // 6) * 40, 60, 20, [], sub_uuid[s.fname], str(page), on_board=s.onboard); page += 1
