@@ -1755,7 +1755,7 @@ CELL_PARTS = {   # key: (value, footprint, MPN, description) -- RESCCELL pivot 2
     # Q_p -> R -> cas_p, Q_m -> R -> cas_m. THAT300/DMMT5551/Si1553CDL/base network all struck.
     "ff8":  ("SN74LVC374A", FP["TI_RGY20"], "SN74LVC374ARGYR", "octal D-FF, 4 cells/pkg (cell n: FFs 2j+1/2j+2, j=(n-1)%4), VQFN-20 RGY (same family as the old AXC8T245 RHL); OE->GND, VCC = pkg ferrite island on CORE; pin map = standard '374 20-pin (VERIFY vs TI datasheet Figure)"),
     "inv2": ("SN74LVC2G04", FP["SOT563"], "SN74LVC2G04DRLR", "dual inverter, 2 cells/pkg (inverts sel -> FF2.D); SOT-563 DRL placed at the 374A D-pin edge; VCC = V33FF_x (2026-12-15: moved off host FF pkg island - sel-correlated switching must not ride V_REF_DAC); pin map = standard LVC2G04 (VERIFY)"),
-    "rcell": ("2.2k", FP["R0603"], "RG1608P-222-B-T5", "cell resistor, Susumu RG1608P-B 0.1 % 15 ppm 0603 0.1 W (user ruling 2026-12-14; 1/6 cost of RG2012L-222)"),
+    "rcell": ("2.2k", FP["R0805"], "ERA-6APB222V", "cell resistor, Panasonic ERA-6A 0.1 % 15 ppm 0805 0.125 W (user ruling 2026-12-16: all 2.2k standardized on this part incl R_ld; 15 ppm meets the rescell-validated TCR budget - the prior RG1608P-B was actually 25 ppm per Susumu decode; 0805 chosen so RG2012L 0.01 %/2 ppm or metal foil is a drop-in upgrade post-bring-up)"),
     "fb":   ("600R@100MHz", FP["L0603"], "BLM18PG601SN1D", "per-PACKAGE V_REF_DAC->VCC_FF ferrite island: 1 per 374A pkg feeding the pkg + its 2x 2G04 (bom: 16/ch)"),
     "cff":  ("100n", FP["C0603"], "GRM188R71C104KA01D", "per-PACKAGE decoupling at the FF/INV VCC island (0603: array pitch now set by RGY-20, no 0402 necessity)"),
 }
@@ -1934,7 +1934,7 @@ IV_PARTS = {  # IV sheet pass 2026-09-28 (bom 4)
     "opamp": ("OPA1612", FP["OPA_DRG8"], "OPA1612AIDRGR", "TIA front amp + MFB stage-2 amp; DRG WSON-8 with thermal pad tied to V-; units A+B PARALLELED at both positions (NPAR=2 always-on, user ruling): e_n 1.1 -> 0.78 nV/rtHz, outputs joined via 10R ballasts (bom 4)"),
     "roab":  ("10", FP["R0603"], "TNPW060310R0BEEA", "op-amp output ballast for paralleled OPA1612 halves (NPAR=2, TIA + MFB): forces equal drive of the shared OA_x node, ~50 uA worst-case circulation at 500 uV dVos; signal-side only sees BUF634 input bias. 0.1 % B grade - consolidated onto the R105/106 line for volume (user ruling)"),
     "buf":   ("BUF634A", FP["BUF_DDA8"], "BUF634AIDDAR", "output buffer inside the TIA loop; DDA HSOIC-8 PowerPAD and 13-via array tied to V-; BW pin to V- (max bandwidth) (bom 4)"),
-    "rld":   ("2.2k", FP["R0603"], "RG1608P-222-B-T5", "R_ld 2.2k across diffout (rescell 2026-12-14): defined 6 Vrms load; same Susumu RG1608P 0.05 % 25 ppm class as the cell resistors  ** DEAD KEY 2026-12-16: never placed - verify whether the defined load should exist on the OUT sheet or this is a Rev-A leftover **"),
+    "rld":   ("2.2k", FP["R0805"], "ERA-6APB222V", "R_ld 2.2k across OUT_P/M (rescell 2026-12-14 defined 6 Vrms FS load; dead-key resolved 2026-12-16, user ruling - placed on IV sheet pre-build-out): Panasonic ERA-6A 0.1 % 15 ppm 0805, standardized with the cell resistors; dissipation 17 mW @ 0 dBFS, 44 mW sustained max-code (~35 % of 0.125 W rating); drop-in upgrade path to RG2012L 0.01 %/2 ppm or foil for production"),
     "ccol":  ("22n", FP["C0805"], "GRM2165C1H223JA01D", "C_col1: RTZ slam absorber RELOCATED to the cascode drain node cas_p/m (pi-filter 2026-11-28, OPA161X_MITIGATION_REPORT; 15n -> 22n with the 500 nH 2929SQ retune 2026-12-15) - shunts the RTZ step before the summing node, C0G 50 V 0805"),
     "liso":  ("500n", FP["SQ2929"], "2929SQ-501GEC", "L_iso: Coilcraft 2929SQ-501GEC TRUE AIR-CORE spring inductor (no core - zero hysteresis/thermal-THD) 500 nH 2 %, DCR 16.5 mR max (vs 2.2 R on the old 0805 LQW2BAS - kills the copper-TCR 20 Hz HD3, the ~6 mV DCR diff offset, and the -0.5 dB FS droop), Irated 4.3 A, SRF 490 MHz, 7.5 x 7.5 mm (user ruling 2026-12-15). LAYOUT: unshielded air-core - mount the p/m pair 90 deg orthogonal and >= 10 mm apart within each mono channel (L<->R free via dual-mono separation), clear of PSU magnetics / clock loops, >= 5 mm to the C_col1/C_col2 caps, caps oriented 90 deg to the coil axis"),
     "rdamp": ("22", FP["R0603"], "TNPW060322R0FEEA", "R_damp parallel to L_iso: damps the cas*col tank at 6.144 MHz (|Z| ~ 16 R at 500 nH; 27 -> 22 R with the 2929SQ retune 2026-12-15); carries AC only (L shorts it at DC), thin film 1 % 25 ppm (grade-blind damper)"),
@@ -2126,7 +2126,7 @@ def build_channel(ch, cell, core, iv, refs, d):
     cell.text("One of 64 identical RESCCELL current cells (pivot 2026-12-14, team-approved): sel -> FF1.D (octal 374A unit),"
               " sel -> SN74LVC2G04 inverter -> FF2.D - both FFs are units of the SAME 374A package (4 cells/pkg), so the"
               " clock-to-Q legs match to ~30 ps and the inverter jitter is pre-clock-domain (invisible at the output).", 20, 17)
-    cell.text("Q_p -> Rp 2.2k (RG1608P-222-B-T5) -> cas_p; Q_m -> Rm -> cas_m. D arrives POST-MOAT from the XLAT sheet"
+    cell.text("Q_p -> Rp 2.2k (ERA-6APB222V) -> cas_p; Q_m -> Rm -> cas_m. D arrives POST-MOAT from the XLAT sheet"
               " (ISO6760 isolators; AXC8T245 + base-drive network + BJT cascode all struck). FF/INV power + pkg CLK pin"
               " are on the CORE sheet (per-pkg ferrite island off V_REF_DAC; pkg clock = MCLK{g+1}).", 20, 21)
     def cp(key):
@@ -2358,6 +2358,11 @@ def build_channel(ch, cell, core, iv, refs, d):
     iv.place("Device:C", "C106", v, 80, 248, {"1": G("n15a"), "2": GND}, **k)
     iv.place("Device:C", "C697", v, 265, 230, {"1": G("p15a"), "2": GND}, **k)
     iv.place("Device:C", "C698", v, 265, 248, {"1": G("n15a"), "2": GND}, **k)
+
+    # --- R_ld 2.2k defined-load across OUT_P/M (rescell dead-key resolved, user ruling 2026-12-16:
+    #     RG2012L 0.01 %/2 ppm 0805; 6 Vrms FS -> 17 mW, sustained max-code -> 44 mW = ~35 % rating)
+    k, v = ip("rld")
+    iv.place("Device:R", "R690", v, 300, 290, {"1": G("out_p"), "2": G("out_m")}, deckname="R_ld", **k)
 
     # --- I/V test points (progress.md TP mandate): rails/references on THT hook pads, OUT_P/M on 1.0 mm SMD pads,
     # summing nodes COL_P/COL_M through 1k isolation stubs (rule b).  GND pads beside the bank.
@@ -4380,7 +4385,7 @@ def main():
 
     # ---------------- root
     root.text("BFDAC analog board, RESCELL plant (pivot 2026-12-14). Two identical channels: 64 cells each, cell = sel -> 374A D-FF pair"
-              " (Q_m leg via same-package 2G04 inverter) -> 2x 2.2k RG1608P -> cas_p/m -> P5 TIA. 4 cells per 374A pkg (16 pkgs/ch),"
+              " (Q_m leg via same-package 2G04 inverter) -> 2x 2.2k ERA-6A -> cas_p/m -> P5 TIA. 4 cells per 374A pkg (16 pkgs/ch),"
               " pkg clock MCLK{g+1} global on CORE. L: DATnn (J4 -> XLAT moat ISO6760) / MCLKnn (FPGA sheet, U302 tree, 16 lines)."
               " R: DATRnn / MCLKRnn (CLKR, U303 tree). Channel-local nets carry _L/_R; rails, REF5/REF5F, GND shared; GND_FPGA is"
               " the FPGA-side moat island. R designators = L + offset (cells 2xxx, refs 7xx, core/IV +60).", 20, 20)
