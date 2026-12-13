@@ -72,6 +72,11 @@ def fit(x, y):
 
 def analyze(raw_path, code, nper, want):
     names, data = read_raw(raw_path)
+    nper_data = int(round((data[0][-1] - data[0][0]) / TS))
+    if nper > nper_data:
+        raise SystemExit(
+            f"{os.path.basename(raw_path)}: raw has {nper_data} recorded periods "
+            f"but code vector/nper={nper} — pass --nrec {nper_data}")
     out = {}
     for v in want:
         key = f"V({v})"
