@@ -1,0 +1,11 @@
+# cosim generated artifacts — everything under run/ is scratch
+run/
+*.raw
+*.op.raw
+*.log
+*.db
+*.stdout
+pwl*/
+*_code.npy
+*_pavg.npy
+__pycache__/

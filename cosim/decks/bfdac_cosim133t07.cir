@@ -1,0 +1,499 @@
+* ==============================================================================
+* bfdac_cosim133.cir - BFDAC Rev B: Hybrid Dual-DFF array + TWO-STAGE IV/V plant
+* ==============================================================================
+* Rev B plant (hw/kicad/iv.kicad_sch, drawn by utils/gen_kicad.py):
+*   - 64x SN74LVC74A cell array + 128x RG2012L-222 2.2k (UNCHANGED from 131grx)
+*   - Pi-filter RETUNED: 22n @ cas -> 500 nH 2929SQ air-core || 22R -> 2.2n @ col + 15R/1n snub
+*   - Stage-1 TIA: OPA1612 NPAR=2 (A+B halves paralleled via 10R ballasts) + BUF634A in loop
+*     R_f = 137 || C_f = 3.9n  -> 297.9 kHz Bessel pole-1, output IV_P/M @ +1.650 V CM
+*   - Stage-2 MFB Bessel: 560 in / 2.7n sh / 210 s / 560 fb / 560p+120p split C_fb
+*     f0 = 342.5 kHz, Q = 0.697, gain -1, strips +1.65 V CM -> OUT_P/M @ 0.000 V CM
+*   - Bias: U101 OPA1612  A = V_VG buf (vref/2), B = V_REF_V buf (v_vg/2 = +0.825 V)
+*   - U616 ADA4522-2 split-axis servos (CM -> VREF_V_MID via 200k; diff -> VSUM_P via 100k)
+*   - Output: 24.9 R build-out + K601/602 (modeled closed) + 220 pF XLR shunts
+* Co-sim contract preserved: selNN PWLs, V(diffout) normalized codes, col_p/m, nsch.
+* NPAR=2 halves voltage noise (~-1.95 dB Stage-1); this deck is noiseless - only the
+* doubled input capacitance and the ballast network are visible to the transient sim.
+* ==============================================================================
+
+* --- 1. Timing & Torture-Sweep Parameters -------------------------------------
+.param Ts={1/6144000}                  ; 6.144 MHz pace period (177.1542n for 44.1k)
+.param tc       = {Ts/8}             ; 20.34505 ns cell_clk period
+.param rtz_rest = 0                  ; 0 = deck applies 6-of-8 RTZ gate + alternating
+                                     ; parity split-midscale rest to NRZ selXX.txt
+
+* Analog Plant Nominal Parameters (REV B)
+.param vref_nom = 3.300              ; Dedicated LT3045 3.300 V DAC reference
+.param vvg_nom  = {vref_nom/2}       ; +1.650 V ratiometric midpoint (Stage-1 CM)
+.param vrv_nom  = {vref_nom/4}       ; +0.825 V V_REF_V midpoint (Stage-2 CM)
+.param rcell    = 2200               ; Susumu RG2012L-222-L-T05 2.200 kOhm
+.param cpad_r   = 0.08p              ; 0805 parasitic shunt cap across resistor film
+.param rf_val   = 137.0              ; REV B: R_f = 137 R (RG3216N; foil at production)
+.param cf_val   = 3.9n               ; REV B: C_f = 3.9 n -> 297.9 kHz Bessel pole-1
+.param r_load   = 2200               ; R_ld diff load across OUT_P/OUT_M, pre-build-out (schematic R690/R790)
+.param ron_relay= 0.1                ; G6K-2F contact R, modeled closed (unmuted)
+.param servo_en = 0                  ; 0 = servos parked at vrv_nom (zero injection);
+                                     ; 1 = active (re-slews at every chunked-run restart)
+
+* Torture / Ranking Knobs (Sweep these first!)
+.param skew_pm  = 20p
+.param tau_gate = 0.35n
+.param zrail_r  = 2m
+.param zrail_l  = 0.5n
+.param mc_en    = 1
+.param opa_lin  = 0
+.param fet_lin  = 0                   ; 1 = replace cell push-pull FETs with ideal
+                                    ; linear 14.65R conductance (ablation: removes
+                                    ; CMOS shoot-through + Cbd/Cgd charge injection,
+                                    ; keeps R_gp/C_gp gate timing + skew_pm intact)
+
+.func h1(x) { sin(12.9898*x + 1.2345) }
+.func h2(x) { sin(78.2330*x + 4.5678) }
+.func h3(x) { sin(39.3467*x + 2.7183) }
+
+* --- 2. Power Rails & Ratiometric Bias Chain (Rev B Block 5: U101 OPA1612) -----
+V_vcc     vcc       0         15.0
+V_vee     vee       0        -15.0
+
+* Dedicated LT3045 +3.300 V reference + probeable rail Z + bulk decoupling
+V_ref_src vref_ideal 0        {vref_nom}
+R_zrail   vref_ideal vref_l   {zrail_r}
+L_zrail   vref_l     vref_dac {zrail_l} Rpar=2
+C_ref_blk vref_dac   0        47u Rser=5m Lser=0.8n
+C_ref_hf  vref_dac   0        1u  Rser=8m Lser=0.4n
+
+* V_VG = VREF_DAC/2: R101/102 10k + C101 10u @ VVG_SET -> U101A follower -> R105 10R -> v_vg + C102 4.7u
+R_vg_hi   vref_dac  vg_set    10k
+R_vg_lo   vg_set    0         10k
+C_vg_flt  vg_set    0         10u Rser=10m
+X101a     vg_set    vg_int    vcc vee vg_int OPA1612A lin=1
+R_vg_out  vg_int    v_vg      10
+C_vg_out  v_vg      0         4.7u Rser=15m
+
+* V_REF_V = V_VG/2: R103/104 10k + C103 1u film @ VREF_V_MID -> U101B -> R106 10R -> v_ref_v + C104
+* (VREF_V_MID is also the CM-servo injection node via R618 200k - see section 7c)
+R_rv_hi   v_vg      vref_v_mid 10k
+R_rv_lo   vref_v_mid 0        10k
+C_rv_flt  vref_v_mid 0        1u  Rser=5m
+X101b     vref_v_mid vrv_int  vcc vee vrv_int OPA1612A lin=1
+R_rv_out  vrv_int   v_ref_v   10
+C_rv_out  v_ref_v   0         4.7u Rser=15m
+
+* 6-of-8 RTZ gate: cells ON during div1..6, off during div7+div0 (contiguous
+* across the frame boundary). V_rpar flips at each frame boundary = mid-off-
+* window (RTL: rest_par toggles at pace_div==7, dac_dsp_core.sv), so the div7
+* rest phase and div0 rest phase carry opposite parity masks and every cell
+* gets exactly one rest+ and one rest- phase per frame.
+V_rtz     rtz_clk    0        PULSE(0 1 {tc} 0.2n 0.2n {6*tc - 0.2n} {Ts})
+V_rpar    rest_par   0        PULSE(0 1 0 0.2n 0.2n {Ts - 0.2n} {2*Ts})
+* --- 3. Physical CMOS Output FET Models (3.3 V SN74LVC74A Class) --------------
+* Asymmetric PMOS (Ron ~ 18.5 Ohm @ 3.3V) & NMOS (Ron ~ 10.8 Ohm @ 3.3V)
+* Includes triode Vds curvature, Vgs modulation, and voltage-dependent Cbd/Cgd!
+.model LVC_PMOS PMOS(LEVEL=1 VTO=-0.78 KP=145u GAMMA=0.40 PHI=0.70 LAMBDA=0.035
++ RD=1.8 RS=1.8 CBD=3.2p CBS=3.2p CGSO=0.45p CGDO=0.45p PB=0.85 MJ=0.42)
+
+.model LVC_NMOS NMOS(LEVEL=1 VTO= 0.72 KP=310u GAMMA=0.38 PHI=0.70 LAMBDA=0.030
++ RD=1.2 RS=1.2 CBD=2.1p CBS=2.1p CGSO=0.35p CGDO=0.35p PB=0.85 MJ=0.38)
+
+* --- 4. Unit Hybrid DAC Cell Subcircuit (1x SN74LVC74A + 2x RG2012L 2.2k) -----
+.subckt CELL_131GR sel vref gnd cas_p cas_m rtz_clk rest_par params: idx=1
+* Local per-package 100 nF 0402 C0G bypass + bondwire/via impedance
+R_pkg_vdd vref  vdd_c 15m
+L_pkg_vdd vdd_c vdd_i 0.35n Rpar=5
+C_byp     vdd_c gnd_c 100n Rser=15m Lser=0.4n
+R_pkg_gnd gnd_c gnd   10m
+
+* Effective cell state (sel directly when rtz_rest=1; gated during div1..6 if rtz_rest=0)
+* When rtz_rest=0, rest = 32/32 split-midscale bit (idx & 1) with per-frame
+* alternating parity via V_rpar (RTL rest_mask 0x5555.../0xAAAA...)
+.param rest_bit = { idx - 2*int(idx/2) }
+* Polarity fix 2026-12-11: gate drive is the COMPLEMENT of the drive term so
+* q_p = sel (matches hardware sel -> FF1.D -> Q_p, non-inverting 374A). Without
+* the 1-() the push-pull inverted: sel=1 sank cas_p instead of sourcing it,
+* producing -diffout vs nsch (corr -0.994 measured on t00 run 1) and both-sink
+* vs both-source transition windows (wrong FET strength on edge glitches).
+B_dinp din_p 0 V = { vref_nom * (1 - if(rtz_rest > 0.5, V(sel), V(sel)*V(rtz_clk) + (rest_bit*V(rest_par) + (1 - rest_bit)*(1 - V(rest_par)))*(1 - V(rtz_clk)))) }
+B_dinm din_m 0 V = { vref_nom - V(din_p) }
+
+* Pre-driver path + deterministic 1Q vs 2Q arrival skew (skew_pm = 20 ps +/- cell spread)
+* delay() history-buffer removed 2026-12-14 (RAM flat-fix): skew folded into RC tau
+* 50%% threshold shift = 0.693*tau -> t_m += skew_eff/0.69315 models the 20 ps skew
+.param skew_eff = { max(0, skew_pm * (1 + mc_en*0.25*h1(idx+17))) }
+.param t_p = { tau_gate * (1 + mc_en*0.03*h3(idx)) }
+.param t_m = { tau_gate * (1 - mc_en*0.03*h3(idx)) + skew_eff/0.69315 }
+R_gp    din_p gp_g  100
+C_gp    gp_g  gnd_c {t_p/100}
+R_gm    din_m gm_g  100
+C_gm    gm_g  gnd_c {t_m/100}
+
+* Matched same-die 1Q & 2Q CMOS push-pull output stages (W/L scaled to ~18.5R P / ~10.8R N)
+* fet_lin=1 shrinks W ~0 (FETs inert) -> B_q*_lin ideal 14.65R conductance drives
+* the legs instead: linear switch, no shoot-through, no Cbd/Cgd injection.
+.param w_scale = { (1.0 + mc_en*0.05*h2(idx)) * (1 - fet_lin*0.99999) }
+MP1 q_p gp_g vdd_i vdd_i LVC_PMOS W={220u*w_scale} L=0.35u
+MN1 q_p gp_g gnd_c gnd_c LVC_NMOS W={160u*w_scale} L=0.35u
+
+MP2 q_m gm_g vdd_i vdd_i LVC_PMOS W={220u*w_scale*(1 + mc_en*0.008*h3(idx+31))} L=0.35u
+MN2 q_m gm_g gnd_c gnd_c LVC_NMOS W={160u*w_scale*(1 - mc_en*0.008*h3(idx+31))} L=0.35u
+
+* Ideal-switch replacement path (inert at fet_lin=0): uramp keeps the gate
+* transition continuous (10% rail window) — a hard if() fails to converge.
+* 14.65R = (18.5R P + 10.8R N)/2 average R_on
+B_qp_lin q_p gnd_c I = { fet_lin * ( V(vdd_i)*uramp((vref_nom*0.5 - V(gp_g))/(vref_nom*0.1)) - V(q_p) ) / 14.65 }
+B_qm_lin q_m gnd_c I = { fet_lin * ( V(vdd_i)*uramp((vref_nom*0.5 - V(gm_g))/(vref_nom*0.1)) - V(q_m) ) / 14.65 }
+
+* Susumu RG2012L-222-L-T05 Precision Thin-Film Resistors (2.200 kOhm +/- 0.01% = +/-100 ppm)
+.param rp_val = { rcell * (1 + mc_en*0.0001*h1(idx)) }
+.param rm_val = { rcell * (1 + mc_en*0.0001*h1(idx+64)) }
+R_cell_p q_p cas_p {rp_val}
+C_cell_p q_p cas_p {cpad_r}
+R_cell_m q_m cas_m {rm_val}
+C_cell_m q_m cas_m {cpad_r}
+.ends CELL_131GR
+
+* --- 5. 64-Cell PWL Stimulus Sources & Array Instantiation --------------------
+Vsel01 sel01 0 PWL FILE="pwl133t07\sel01.txt"
+Vsel02 sel02 0 PWL FILE="pwl133t07\sel02.txt"
+Vsel03 sel03 0 PWL FILE="pwl133t07\sel03.txt"
+Vsel04 sel04 0 PWL FILE="pwl133t07\sel04.txt"
+Vsel05 sel05 0 PWL FILE="pwl133t07\sel05.txt"
+Vsel06 sel06 0 PWL FILE="pwl133t07\sel06.txt"
+Vsel07 sel07 0 PWL FILE="pwl133t07\sel07.txt"
+Vsel08 sel08 0 PWL FILE="pwl133t07\sel08.txt"
+Vsel09 sel09 0 PWL FILE="pwl133t07\sel09.txt"
+Vsel10 sel10 0 PWL FILE="pwl133t07\sel10.txt"
+Vsel11 sel11 0 PWL FILE="pwl133t07\sel11.txt"
+Vsel12 sel12 0 PWL FILE="pwl133t07\sel12.txt"
+Vsel13 sel13 0 PWL FILE="pwl133t07\sel13.txt"
+Vsel14 sel14 0 PWL FILE="pwl133t07\sel14.txt"
+Vsel15 sel15 0 PWL FILE="pwl133t07\sel15.txt"
+Vsel16 sel16 0 PWL FILE="pwl133t07\sel16.txt"
+Vsel17 sel17 0 PWL FILE="pwl133t07\sel17.txt"
+Vsel18 sel18 0 PWL FILE="pwl133t07\sel18.txt"
+Vsel19 sel19 0 PWL FILE="pwl133t07\sel19.txt"
+Vsel20 sel20 0 PWL FILE="pwl133t07\sel20.txt"
+Vsel21 sel21 0 PWL FILE="pwl133t07\sel21.txt"
+Vsel22 sel22 0 PWL FILE="pwl133t07\sel22.txt"
+Vsel23 sel23 0 PWL FILE="pwl133t07\sel23.txt"
+Vsel24 sel24 0 PWL FILE="pwl133t07\sel24.txt"
+Vsel25 sel25 0 PWL FILE="pwl133t07\sel25.txt"
+Vsel26 sel26 0 PWL FILE="pwl133t07\sel26.txt"
+Vsel27 sel27 0 PWL FILE="pwl133t07\sel27.txt"
+Vsel28 sel28 0 PWL FILE="pwl133t07\sel28.txt"
+Vsel29 sel29 0 PWL FILE="pwl133t07\sel29.txt"
+Vsel30 sel30 0 PWL FILE="pwl133t07\sel30.txt"
+Vsel31 sel31 0 PWL FILE="pwl133t07\sel31.txt"
+Vsel32 sel32 0 PWL FILE="pwl133t07\sel32.txt"
+Vsel33 sel33 0 PWL FILE="pwl133t07\sel33.txt"
+Vsel34 sel34 0 PWL FILE="pwl133t07\sel34.txt"
+Vsel35 sel35 0 PWL FILE="pwl133t07\sel35.txt"
+Vsel36 sel36 0 PWL FILE="pwl133t07\sel36.txt"
+Vsel37 sel37 0 PWL FILE="pwl133t07\sel37.txt"
+Vsel38 sel38 0 PWL FILE="pwl133t07\sel38.txt"
+Vsel39 sel39 0 PWL FILE="pwl133t07\sel39.txt"
+Vsel40 sel40 0 PWL FILE="pwl133t07\sel40.txt"
+Vsel41 sel41 0 PWL FILE="pwl133t07\sel41.txt"
+Vsel42 sel42 0 PWL FILE="pwl133t07\sel42.txt"
+Vsel43 sel43 0 PWL FILE="pwl133t07\sel43.txt"
+Vsel44 sel44 0 PWL FILE="pwl133t07\sel44.txt"
+Vsel45 sel45 0 PWL FILE="pwl133t07\sel45.txt"
+Vsel46 sel46 0 PWL FILE="pwl133t07\sel46.txt"
+Vsel47 sel47 0 PWL FILE="pwl133t07\sel47.txt"
+Vsel48 sel48 0 PWL FILE="pwl133t07\sel48.txt"
+Vsel49 sel49 0 PWL FILE="pwl133t07\sel49.txt"
+Vsel50 sel50 0 PWL FILE="pwl133t07\sel50.txt"
+Vsel51 sel51 0 PWL FILE="pwl133t07\sel51.txt"
+Vsel52 sel52 0 PWL FILE="pwl133t07\sel52.txt"
+Vsel53 sel53 0 PWL FILE="pwl133t07\sel53.txt"
+Vsel54 sel54 0 PWL FILE="pwl133t07\sel54.txt"
+Vsel55 sel55 0 PWL FILE="pwl133t07\sel55.txt"
+Vsel56 sel56 0 PWL FILE="pwl133t07\sel56.txt"
+Vsel57 sel57 0 PWL FILE="pwl133t07\sel57.txt"
+Vsel58 sel58 0 PWL FILE="pwl133t07\sel58.txt"
+Vsel59 sel59 0 PWL FILE="pwl133t07\sel59.txt"
+Vsel60 sel60 0 PWL FILE="pwl133t07\sel60.txt"
+Vsel61 sel61 0 PWL FILE="pwl133t07\sel61.txt"
+Vsel62 sel62 0 PWL FILE="pwl133t07\sel62.txt"
+Vsel63 sel63 0 PWL FILE="pwl133t07\sel63.txt"
+Vsel64 sel64 0 PWL FILE="pwl133t07\sel64.txt"
+
+X01 sel01 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=1
+X02 sel02 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=2
+X03 sel03 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=3
+X04 sel04 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=4
+X05 sel05 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=5
+X06 sel06 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=6
+X07 sel07 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=7
+X08 sel08 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=8
+X09 sel09 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=9
+X10 sel10 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=10
+X11 sel11 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=11
+X12 sel12 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=12
+X13 sel13 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=13
+X14 sel14 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=14
+X15 sel15 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=15
+X16 sel16 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=16
+X17 sel17 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=17
+X18 sel18 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=18
+X19 sel19 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=19
+X20 sel20 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=20
+X21 sel21 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=21
+X22 sel22 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=22
+X23 sel23 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=23
+X24 sel24 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=24
+X25 sel25 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=25
+X26 sel26 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=26
+X27 sel27 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=27
+X28 sel28 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=28
+X29 sel29 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=29
+X30 sel30 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=30
+X31 sel31 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=31
+X32 sel32 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=32
+X33 sel33 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=33
+X34 sel34 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=34
+X35 sel35 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=35
+X36 sel36 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=36
+X37 sel37 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=37
+X38 sel38 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=38
+X39 sel39 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=39
+X40 sel40 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=40
+X41 sel41 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=41
+X42 sel42 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=42
+X43 sel43 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=43
+X44 sel44 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=44
+X45 sel45 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=45
+X46 sel46 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=46
+X47 sel47 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=47
+X48 sel48 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=48
+X49 sel49 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=49
+X50 sel50 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=50
+X51 sel51 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=51
+X52 sel52 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=52
+X53 sel53 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=53
+X54 sel54 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=54
+X55 sel55 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=55
+X56 sel56 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=56
+X57 sel57 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=57
+X58 sel58 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=58
+X59 sel59 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=59
+X60 sel60 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=60
+X61 sel61 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=61
+X62 sel62 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=62
+X63 sel63 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=63
+X64 sel64 vref_dac 0 cas_p cas_m rtz_clk rest_par CELL_131GR params: idx=64
+
+* Digital code monitor V(nsch) = sum(sel01..64) - 32 (for rtz_fft39 / rtz_vres)
+B_nsch nsch 0 V = (V(sel01)+V(sel02)+V(sel03)+V(sel04)+V(sel05)+V(sel06)+V(sel07)+V(sel08)
++                + V(sel09)+V(sel10)+V(sel11)+V(sel12)+V(sel13)+V(sel14)+V(sel15)+V(sel16)
++                + V(sel17)+V(sel18)+V(sel19)+V(sel20)+V(sel21)+V(sel22)+V(sel23)+V(sel24)
++                + V(sel25)+V(sel26)+V(sel27)+V(sel28)+V(sel29)+V(sel30)+V(sel31)+V(sel32)
++                + V(sel33)+V(sel34)+V(sel35)+V(sel36)+V(sel37)+V(sel38)+V(sel39)+V(sel40)
++                + V(sel41)+V(sel42)+V(sel43)+V(sel44)+V(sel45)+V(sel46)+V(sel47)+V(sel48)
++                + V(sel49)+V(sel50)+V(sel51)+V(sel52)+V(sel53)+V(sel54)+V(sel55)+V(sel56)
++                + V(sel57)+V(sel58)+V(sel59)+V(sel60)+V(sel61)+V(sel62)+V(sel63)+V(sel64)) - 32
+
+* --- 6. Summing-Node Pi-Filter (REV B retune: referenced to V_VG AC return) ----
+* 22n @ cas (was 15n), 500 nH Coilcraft 2929SQ air-core (DCR 16.5m) || 22R, 2.2n @ col,
+* 15R + 1n snub. Shunts tie to GND per iv.kicad_sch (was v_vg: that routed
+* 6.144 MHz pi-filter return current through the Stage-1 +input bias node).
+* t=0 step handled by .ic on snub_p/snub_m. R_eq = (2200+15)/64 = 34.6R damps L_iso.
+C_col1_p  cas_p   0       22n   Rser=10m
+L_iso_p   cas_p   col_p   500n  Rser=16.5m
+R_damp_p  cas_p   col_p   22
+C_col2_p  col_p   0       2.2n  Rser=15m
+R_snub_p  col_p   snub_p  15
+C_snub_p  snub_p  0       1n
+
+C_col1_m  cas_m   0       22n   Rser=10m
+L_iso_m   cas_m   col_m   500n  Rser=16.5m
+R_damp_m  cas_m   col_m   22
+C_col2_m  col_m   0       2.2n  Rser=15m
+R_snub_m  col_m   snub_m  15
+C_snub_m  snub_m  0       1n
+* --- 7a. Behavioral Macromodels ----------------------------------------------
+.model DCLAMP D(IS=1e-14 RS=2)
+* OPA1612 half (one side of the dual): GBW 40-80 MHz decomp, Aol 130 dB,
+* bipolar tanh input pair (V_sat 53.5 mV -> slew onset ~107 mVpp), en 1.1 nV/rtHz.
+* (Swap in TI OPA161x.LIB + BUF634A.LIB at the X_* lines to go vendor-accurate.)
+.subckt OPA1612A inp inm vcc vee opa_o params: lin=0
+.param gmv  = 0.0374                 ; 2 mA tail -> gmv = 37.4 mS
+.param ilim = 0.0020                 ; SR = 2 mA / 148.8 pF = 13.4 V/us (single-pole
+                                     ; model trades datasheet 27 V/us for correct GBW)
+.param cdom = 148.8p                 ; GBW = gmv/(2*pi*cdom) = 40 MHz (OPA1612 datasheet)
+.param rdom = 84.5Meg                ; DC Aol = gmv*rdom = 3.16e6 (130 dB)
+R_in_cm1 inp 0 100Meg
+R_in_cm2 inm 0 100Meg
+C_in_dif inp inm 4p
+B_gm  0    vas  I = { if(lin > 0.5, gmv*(V(inp)-V(inm)), ilim*tanh((gmv/ilim)*(V(inp)-V(inm)))) }
+R_vas vas  0    {rdom}
+C_vas vas  0    {cdom}
+D_clp_p vas vcc_c DCLAMP
+D_clp_m vee_c vas DCLAMP
+V_vcc_c vcc vcc_c 1.2
+V_vee_c vee_c vee 1.2
+* ~110 MHz second pole + 50 R intrinsic output impedance (drives ballast/10R net)
+E_opa   opa_i 0    vas 0 1.0
+R_p2    opa_i opa_o 50
+C_p2    opa_o 0    28.9p
+.ends OPA1612A
+
+* In-loop BUF634A (BW strapped to VEE -> 180 MHz pole, Rout = 1.2 Ohm)
+.subckt BUF634A bin vcc vee out
+E_buf   b_int 0    bin 0 1.0
+R_bp    b_int b_p  10
+C_bp    b_p   0    88.4p
+E_bout  b_drv 0    b_p  0 1.0
+R_bout  b_drv out  1.2
+.ends BUF634A
+
+* ADA4522-2 half (U616 servo): zero-drift, 5 uV max Vos, 22 nV-C - linear gm model (GBW irrelevant at fc 0.16 Hz)
+* (servo fc = 0.159 Hz << GBW; 'en' param parks the half at output vrv_nom when 0
+*  so the 200k/100k injection resistors see ~0 V across them = true neutral)
+.subckt ADA4522A inp inm vcc vee out params: en=1
+.param gmv = 0.02
+.param cdom = 1.178n                 ; GBW = gmv/(2*pi*cdom) = 2.7 MHz (datasheet)
+.param rdom = 250Meg                 ; DC Aol = gmv*rdom = 5e6 = 134 dB (datasheet ~135)
+.param vos  = 5u                     ; worst-case Vos = residual servo offset when enabled
+B_gm  0    vas  I = { en*gmv*(V(inp)-V(inm)-vos) }
+R_vas vas  0    {rdom}
+C_vas vas  0    {cdom}
+D_clp_p vas vcc_c DCLAMP
+D_clp_m vee_c vas DCLAMP
+V_vcc_c vcc vcc_c 1.2
+V_vee_c vee_c vee 1.2
+E_out out 0 value={V(vas) + (1-en)*vrv_nom}
+.ends ADA4522A
+
+* --- 7b. Stage-1 TIA (NPAR=2 always-on, user ruling) + Stage-2 MFB Bessel ------
+* TIA P leg: halves U201A/B -> OAA_P/OAB_P -> R203/R204 10R -> OA_P -> U203 BUF -> IV_P
+X_tia_pa  v_vg col_p vcc vee oaa_p OPA1612A lin={opa_lin}
+X_tia_pb  v_vg col_p vcc vee oab_p OPA1612A lin={opa_lin}
+R_oab_pa  oaa_p oa_p 10
+R_oab_pb  oab_p oa_p 10
+X_buf_p   oa_p  vcc vee iv_p  BUF634A
+R_f_p     iv_p  col_p {rf_val}
+C_f_p     iv_p  col_p {cf_val}
+
+* TIA M leg (U202/U204)
+X_tia_ma  v_vg col_m vcc vee oaa_m OPA1612A lin={opa_lin}
+X_tia_mb  v_vg col_m vcc vee oab_m OPA1612A lin={opa_lin}
+R_oab_ma  oaa_m oa_m 10
+R_oab_mb  oab_m oa_m 10
+X_buf_m   oa_m  vcc vee iv_m  BUF634A
+R_f_m     iv_m  col_m {rf_val}
+C_f_m     iv_m  col_m {cf_val}
+
+* Stage-2 MFB P leg: R_in 560 IV->A, 2.7n A->GND, R_s 210 A->VSUM, R_fb 560 OUT->A,
+* C_fb 560p OUT->VSUM + 120p OAV->VSUM HF lead = 680p eff (f0 342.5 kHz, Q 0.697)
+* U301 A+B paralleled via R380/R381 10R -> OAV_P -> U303 BUF -> OUT_P
+R_mfb_in_p  iv_p  a_p    560
+C_mfb_sh_p  a_p   0      2.7n
+R_mfb_s_p   a_p   vsum_p 210
+R_mfb_fb_p  out_p a_p    560
+C_mfb_fb_p  out_p vsum_p 560p
+C_mfb_hf_p  oav_p vsum_p 120p
+X_mfb_pa    v_ref_v vsum_p vcc vee ova_p OPA1612A lin={opa_lin}
+X_mfb_pb    v_ref_v vsum_p vcc vee ovb_p OPA1612A lin={opa_lin}
+R_mfb_oaba_p ova_p oav_p 10
+R_mfb_oabb_p ovb_p oav_p 10
+X_buf2_p    oav_p vcc vee out_p  BUF634A
+
+* Stage-2 MFB M leg (U302/U304)
+R_mfb_in_m  iv_m  a_m    560
+C_mfb_sh_m  a_m   0      2.7n
+R_mfb_s_m   a_m   vsum_m 210
+R_mfb_fb_m  out_m a_m    560
+C_mfb_fb_m  out_m vsum_m 560p
+C_mfb_hf_m  oav_m vsum_m 120p
+X_mfb_ma    v_ref_v vsum_m vcc vee ova_m OPA1612A lin={opa_lin}
+X_mfb_mb    v_ref_v vsum_m vcc vee ovb_m OPA1612A lin={opa_lin}
+R_mfb_oaba_m ova_m oav_m 10
+R_mfb_oabb_m ovb_m oav_m 10
+X_buf2_m    oav_m vcc vee out_m  BUF634A
+
+* --- 7c. U616 ADA4522-2 split-axis servos (Rev B Block 6) ------------------------
+* CM integrator: R616/617 100k OUT_P/M -> SRV_CM, C616 1u fb, + = GND;
+* inject R618 200k SRV_CM_OUT -> VREF_V_MID (steers Stage-2 CM reference)
+R_srv_p    out_p  srv_cm  100k
+R_srv_m    out_m  srv_cm  100k
+C_srv_cm   srv_cm_out srv_cm 1u
+X616a      0 srv_cm vcc vee srv_cm_out ADA4522A en={servo_en}
+R_srv_inj  srv_cm_out vref_v_mid 200k
+
+* Diff integrator: R619 332k OUT_P -> SRV_DP + C617 1u->GND (LP on + input);
+* R620 332k OUT_M -> SRV_DM + C618 1u fb; inject R621 100k -> VSUM_P;
+* R622 100k VSUM_M -> v_ref_v (impedance-match ballast, no signal)
+R_sdv_p    out_p  srv_dp  332k
+C_sdv_p    srv_dp 0       1u
+R_sdv_m    out_m  srv_dm  332k
+C_sdv_m    srv_d_out srv_dm 1u
+X616b      srv_dp srv_dm vcc vee srv_d_out ADA4522A en={servo_en}
+R_sdv_inj  srv_d_out vsum_p 100k
+R_sdv_bal  vsum_m v_ref_v 100k
+
+* --- 7d. Output routing (Rev B Block 4): 24.9R build-out, relay closed, XLR ----
+R_bo_p     out_p obp      24.9
+R_bo_m     out_m obm      24.9
+R_k601_p   obp   xlr_hot  {ron_relay}
+R_k601_m   obm   xlr_cold {ron_relay}
+C_xrf_p    xlr_hot  0     220p
+C_xrf_m    xlr_cold 0     220p
+* R_ld 2.2k defined load: placed pre-build-out across OUT_P/M per schematic R690/R790
+R_load     out_p   out_m     {r_load}
+* --- 8. Normalized Code-Domain Differential Output ----------------------------
+* Stage-2 inverts: positive codes -> OUT_P rises. diffout = (xlr_hot - xlr_cold)
+* (post-relay connector nodes = what the receiver sees). Same v_per_code scaling:
+* I_p-I_m per code = 1.5 * vref / (2*r_eff); V_diff = R_f * (I_p - I_m).
+* (0.75 RTZ duty x 2 for the P-minus-M differential step per net cell)
+.param r_eff_nom = {rcell + 14.65}
+.param v_per_code = {1.5 * vref_nom * rf_val / r_eff_nom}
+B_diff diffout 0 V = (V(xlr_hot) - V(xlr_cold)) / {v_per_code}
+* Stage-1 differential in normalized codes: positive codes -> cas_p sourced ->
+* iv_p falls (TIA inverts). Splits Stage-1 (cell+TIA) vs Stage-2 (MFB+BUF634A)
+* contributions in the FIR/residual pipeline without saving raw P/M pins.
+B_ivd  iv_diff 0 V = (V(iv_m) - V(iv_p)) / {v_per_code}
+* Output common-mode monitor: exposes v_vg / v_ref_v drift, Ron asymmetry and
+* 6.144 MHz CM feedthrough before mc_en converts it into differential HD2.
+B_ocm  out_cm  0 V = 0.5 * (V(out_p) + V(out_m))
+* --- 9. Initial Conditions (Zero t=0 Settling Shock!) -------------------------
+* Midscale k=32: cas/col/IV = v_vg = 1.650; VSUM/A = v_ref_v = 0.825;
+* OUT_P/M = 2*v_ref_v - IV = 0.000 V DC (the MFB strips the +1.65 V CM so the
+* outputs sit at GND and the relay unmutes thump-free). Servo integrator outputs
+* are seeded ~0: their DC operating point is indeterminate (fb cap open at .op)
+* and would otherwise solve railed, pulling vref_v_mid down via the 200k injection.
+.ic V(vref_dac)={vref_nom} V(vg_set)={vvg_nom} V(vg_int)={vvg_nom} V(v_vg)={vvg_nom}
+.ic V(vref_v_mid)={vrv_nom} V(vrv_int)={vrv_nom} V(v_ref_v)={vrv_nom}
+.ic V(cas_p)={vvg_nom} V(cas_m)={vvg_nom} V(col_p)={vvg_nom} V(col_m)={vvg_nom}
+.ic V(iv_p)={vvg_nom} V(iv_m)={vvg_nom}
+.ic V(a_p)={vrv_nom} V(a_m)={vrv_nom} V(vsum_p)={vrv_nom} V(vsum_m)={vrv_nom}
+.ic V(out_p)=0 V(out_m)=0 V(xlr_hot)=0 V(xlr_cold)=0
+.ic V(snub_p)={vvg_nom} V(snub_m)={vvg_nom}
+.ic V(srv_cm_out)={vrv_nom} V(srv_d_out)={vrv_nom}
+* --- 10. High-Precision (-145 dB Grade) Solver & Transient Directives ---------
+.options gmin=1e-10 abstol=1e-13 solver=alt vntol=1e-9 reltol=1e-6 trtol=1 plotwinsize=0 numdgt=15
+.temp 45
+* Default: 16,384 pace periods = 2666.666394 us, exact maxstep = Ts / 512 = 0.317891406 ns
+* (demout_to_pwl.py patches tstop automatically — keep solver=alt & numdgt=15!)
+.tran 2n 1354.166667u 20.833333u 0.317891439n
+
+.save V(diffout) V(col_p) V(col_m) V(iv_diff) V(out_cm)
+* --- 11. Zero-cost .meas Watchdogs (log only, 0 bytes in .raw) ----------------
+* NOTE: with Tstart>0 LTspice shifts the .raw time axis to 0 — saved data runs
+* [0 .. M*Ts]. FROM=0 / AT on the shifted axis are correct for ANY Tstart.
+* Summing-junction excursions vs actual bias nodes
+.meas tran vcol_p_pk   MAX ABS(V(col_p)-V(v_vg))     FROM=0
+.meas tran vcol_m_pk   MAX ABS(V(col_m)-V(v_vg))     FROM=0
+.meas tran vsum_p_pk   MAX ABS(V(vsum_p)-V(v_ref_v)) FROM=0
+.meas tran vsum_m_pk   MAX ABS(V(vsum_m)-V(v_ref_v)) FROM=0
+* Bias/reference rail ripple (zrail bounce, v_vg / v_ref_v isolation)
+.meas tran vref_pp     PP  V(vref_dac)               FROM=0
+.meas tran vvg_pp      PP  V(v_vg)                   FROM=0
+.meas tran vrv_pp      PP  V(v_ref_v)                FROM=0
+* Stage-1 OPA1612 + Stage-2 BUF634A peak output currents (headroom watchdog)
+.meas tran iopa_pk     MAX ABS(I(R_f_p)+I(R_mfb_in_p))          FROM=0
+.meas tran ibuf_pk     MAX ABS(I(R_load)+I(R_mfb_fb_p)+I(R_bo_p)) FROM=0
+* Chunk-seam continuity: compare chunk k end vs k+1 start straight from .log
+* (shifted axis: first sample ~0; end = 8192*Ts - 1n margin = 1333.332333u)
+.meas tran seam_start  FIND V(diffout) AT=1n
+.meas tran seam_end    FIND V(diffout) AT=1333.332333u
+.end

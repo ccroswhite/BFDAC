@@ -12,7 +12,12 @@
 #   cosim<TAG>_code.npy     code vector (rtz_fft39.py ideal-popcount reference)
 #   bfdac_cosim<TAG>.cir    deck cloned from -base, pwl dir + .tran end patched
 #
-# Usage: python utils/demout_to_pwl.py <TAG> [-base 125c] [-pref nw_tone_] [-m N] [-tb dir] [-rest] [-ts Hz]
+# Usage: python utils/demout_to_pwl.py <TAG> [-base 125c] [-pref nw_tone_] [-m N] [-skip N] [-warm N] [-tb dir] [-rest] [-ts Hz]
+#   -warm N : pre-roll N periods before -skip for chunked runs — sel PWLs cover
+#             [skip-N, skip+M), .tran gets Tstart = N*Ts so the recorded window
+#             is still exactly M periods. Absorbs filter-memory seam transients
+#             (MFB/servo/pi-filter state) so each chunk starts from warm state
+#             instead of .ic values. code.npy trims to the recorded window.
 #   -ts <Hz> : pace rate — 6144000 (48k family, default) or 5644800 (44.1k
 #              family). Retimes every PWL + the deck .param Ts patch; the dem
 #              stream itself is rate-agnostic (RTZ_VRES_SWEEP §0).
@@ -25,7 +30,7 @@ import os
 import re
 import sys
 
-LT = r"C:\Users\ccros\Documents\LTspice"
+LT = os.environ.get("COSIM_OUT", r"C:\Users\ccros\Documents\LTspice")
 TB = r"C:\Users\ccros\src\BFDAC\Xilinx\Testbench"
 TS = 1.0 / 6_144_000                  # pace period = 6.144 MHz (exact)
 NCELL = 64
@@ -35,19 +40,31 @@ TAG = args[0]
 BASE = "125c"
 PREF = "nw_"
 MLIM = 0
+SKIP = 0
 REST = False
+WARM = 0
 for i, a in enumerate(args):
     if a == "-base":   BASE = args[i + 1]
     if a == "-pref":   PREF = args[i + 1]
     if a == "-m":      MLIM = int(args[i + 1])
+    if a == "-skip":   SKIP = int(args[i + 1])
+    if a == "-warm":   WARM = int(args[i + 1])
     if a == "-tb":     TB = args[i + 1]
+    if a == "-out":    LT = args[i + 1]
     if a == "-rest":   REST = True
     if a == "-ts":     TS = 1.0 / float(args[i + 1])
+
+if WARM:
+    SKIP = max(0, SKIP - WARM)
+    if MLIM:
+        MLIM += WARM
 
 dem = np.loadtxt(os.path.join(TB, f"{PREF}demout.txt"),
                  converters={0: lambda s: int(s, 16)}, dtype=np.uint64)
 cmd = np.loadtxt(os.path.join(TB, f"{PREF}demcmd.txt"),
                  converters={0: lambda s: int(s, 16)}, dtype=np.int64)
+if SKIP:
+    dem, cmd = dem[SKIP:], cmd[SKIP:]
 M = min(dem.size, cmd.size)
 if MLIM:
     M = min(M, MLIM)
@@ -139,7 +156,7 @@ if REST:
     emit_offgate('pwceb.txt', 1e-9, True)
     emit_offgate('pwcob.txt', 1e-9, False)
 
-np.save(os.path.join(LT, f"cosim{TAG}_code.npy"), cmd)
+np.save(os.path.join(LT, f"cosim{TAG}_code.npy"), cmd[WARM:])
 
 src = open(os.path.join(LT, f"bfdac_cosim{BASE}.cir")).read()
 src = src.replace(f"pwl{BASE}", f"pwl{TAG}")
@@ -159,12 +176,17 @@ assert m, ".tran line not found"
 # removes any beat between the step ceiling and the 6.144 MHz carrier.
 # ~67M pts for 131072 periods.
 src = re.sub(r"^\.tran \S+ \S+ \S+.*$",
-             f".tran 2n {tend*1e6:.6f}u 0 {TS/512*1e9:.9f}n",
+             f".tran 2n {tend*1e6:.6f}u {WARM*TS*1e6:.6f}u {TS/512*1e9:.9f}n",
              src, count=1, flags=re.M)
 # The input-pair mechanism lives at the summing junction (col_*): the error
 # the OFF-window encoding drives is (commanded step - achieved feedback),
 # which the bandwidth-limited diffout CANNOT show. Save col_p/col_m.
-src = re.sub(r"^\.save .*$", ".save V(diffout) V(col_p) V(col_m) V(nsch)",
+# V(nsch) dropped: exact integer cosim*_code.npy is the better regressor
+# (unweighted period-mean of analog V(nsch) carries a code-step-correlated
+# lag error from adaptive-timestep edge clustering). iv_diff/out_cm split
+# Stage-1 vs Stage-2 + CM health for +1 trace over the old 4-trace set.
+src = re.sub(r"^\.save .*$",
+             ".save V(diffout) V(col_p) V(col_m) V(iv_diff) V(out_cm)",
              src, count=1, flags=re.M)
 # -140 dB-grade solver tolerances (reltol 1e-6, abstol 1e-13, vntol 1e-9).
 # numdgt=15 writes .raw traces as float64 — the default float32 mantissa
@@ -179,13 +201,13 @@ src = re.sub(r"^\.options .*$",
 if REST:
     # OFF-window rest gate sources, next to Vpwa/Vpwb. Deck cell n is bit
     # b=n-1 of the sel word: odd n -> pwce class, even n -> pwco class.
-    ins = (f'VpwcE pwc_e 0 PWL file="{LT}\\pwl{TAG}\\pwce.txt"\n'
+    ins = (f'VpwcE pwc_e 0 PWL file="pwl{TAG}\\pwce.txt"\n'
            f'RpwcE pwc_e 0 1Meg\n'
-           f'VpwcO pwc_o 0 PWL file="{LT}\\pwl{TAG}\\pwco.txt"\n'
+           f'VpwcO pwc_o 0 PWL file="pwl{TAG}\\pwco.txt"\n'
            f'RpwcO pwc_o 0 1Meg\n'
-           f'VpwcEB pwc_eb 0 PWL file="{LT}\\pwl{TAG}\\pwceb.txt"\n'
+           f'VpwcEB pwc_eb 0 PWL file="pwl{TAG}\\pwceb.txt"\n'
            f'RpwcEB pwc_eb 0 1Meg\n'
-           f'VpwcOB pwc_ob 0 PWL file="{LT}\\pwl{TAG}\\pwcob.txt"\n'
+           f'VpwcOB pwc_ob 0 PWL file="pwl{TAG}\\pwcob.txt"\n'
            f'RpwcOB pwc_ob 0 1Meg\n')
     anchor = "R_pwb pwb 0 1Meg\n"
     assert src.count(anchor) == 1, "pwb pulldown anchor not found"
