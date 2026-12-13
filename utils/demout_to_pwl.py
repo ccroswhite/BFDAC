@@ -54,8 +54,13 @@ for i, a in enumerate(args):
     if a == "-rest":   REST = True
     if a == "-ts":     TS = 1.0 / float(args[i + 1])
 
+WARM_PAD = 0
 if WARM:
-    SKIP = max(0, SKIP - WARM)
+    if SKIP >= WARM:
+        SKIP -= WARM
+    else:
+        SKIP = 0
+        WARM_PAD = WARM
     if MLIM:
         MLIM += WARM
 
@@ -69,6 +74,10 @@ M = min(dem.size, cmd.size)
 if MLIM:
     M = min(M, MLIM)
 dem, cmd = dem[:M], cmd[:M]
+if WARM_PAD:
+    dem = np.concatenate([dem[:WARM_PAD], dem])
+    cmd = np.concatenate([cmd[:WARM_PAD], cmd])
+    M += WARM_PAD
 
 # popcount check: dem_out ones must equal dem_cmd on every period
 pc = np.array([np.uint64(v).item().bit_count() for v in dem], dtype=np.int64)

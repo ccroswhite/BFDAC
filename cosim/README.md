@@ -40,9 +40,10 @@ for n in $(seq 0 15); do
   python utils/demout_to_pwl.py 133t$(printf %02d $n) -base 133 \
       -tb cosim/stimulus-src -out cosim/run -skip $((n*8192)) -m 8192 -warm 128
 done
-# peak-excursion chunk (single deck, codes 5-60):
+# peak-excursion chunk (single deck, codes 5-60; -warm 128 keeps the t=0
+# .ic collapse out of .raw via circular pre-roll + Tstart=20.83us):
 python utils/demout_to_pwl.py 133n20k -pref n20k_ -base 133 \
-    -tb cosim/stimulus-src -out cosim/run
+    -tb cosim/stimulus-src -out cosim/run -warm 128
 ```
 
 This emits `cosim/run/pwl133tNN/`, `cosim/run/cosim133tNN_code.npy`, and
