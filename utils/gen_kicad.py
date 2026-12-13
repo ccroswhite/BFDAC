@@ -317,7 +317,7 @@ def _sodimm200_symbol_units():
 
 def _clone_symbol(newname, src_libid, footprint, datasheet, descr, ref="U"):
     """Clone a stock-lib symbol (all units' graphics + pins) under a project-local name,
-    for parts absent from the KiCad libs (e.g. OPA2192IDR cloned from OPA1656ID)."""
+    for parts absent from the KiCad libs (e.g. ADA4522-2ARZ cloned from OPA1656ID)."""
     base, pins = get_symbol(src_libid)
     units = []
     for sub in (c for c in base if isinstance(c, list) and c[0] == "symbol"):
@@ -735,9 +735,9 @@ def write_local_lib():
                   "Abracon ARJM11C7-502-AB-ER2-T 1000Base-T MagJack RJ45, tab-down EMI fingers, green+yellow LEDs, integrated Bob-Smith (RULED 2026-11-20, user); pin map = vendor CAD symbol + ds 502 schematic: P1-10 PHY TD/CT (CTs NC), P11-14 LED A/K, MH3/MH4 shield", ref="J")
            + _sym("QSPI_FLASH", qspi, FP["SOIC8W"], "",
                   "3 V SPI/QSPI NOR flash, SOIC-8 208mil (RULED IS25LP016D-JBLE; std JEDEC package, std pinout); XMOS boot via SFDP", ref="U")
-           + _clone_symbol("OPA2192IDR", "Amplifier_Operational:OPA1656ID", FP["SOIC8"],
-                           "https://www.ti.com/lit/ds/symlink/opa2192.pdf",
-                           "TI OPA2192IDR dual 36 V CMOS op-amp, 5 uV typ Vos / 0.2 uV-C, 5 pA Ib, SOIC-8 - IV sheet split-axis servo U616 (bom 4). Graphics/pins cloned from OPA1656ID (same standard SOIC-8 dual pinout; stock KiCad lib has no OPA2192)", ref="U")
+           + _clone_symbol("ADA4522-2ARZ", "Amplifier_Operational:OPA1656ID", FP["SOIC8"],
+                           "https://www.analog.com/media/en/technical-documentation/data-sheets/ada4522-1_4522-2_4522-4.pdf",
+                           "ADI ADA4522-2ARZ dual 55 V zero-drift CMOS op-amp, 5 uV max Vos / 22 nV-C max drift, 50 pA Ib, SOIC-8 - IV sheet split-axis servo U616 (replaces OPA2192IDR - 26 wk lead 2026-12; chopper ripple killed by 0.16 Hz servo loop, ~-113 dB integrator + injection-RC filtering; pin-compatible). Graphics/pins cloned from OPA1656ID (same standard SOIC-8 dual pinout)", ref="U")
            + "\n)\n")
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, LOCALLIB + ".kicad_sym"), "w", encoding="utf-8") as f:
@@ -1932,7 +1932,7 @@ OUT_PARTS = {  # output-routing sheet 2026-10-07 (bom 7): K4 mute only - level i
 }
 IV_PARTS = {  # IV sheet pass 2026-09-28 (bom 4)
     "opamp": ("OPA1612", FP["OPA_DRG8"], "OPA1612AIDRGR", "TIA front amp + MFB stage-2 amp; DRG WSON-8 with thermal pad tied to V-; units A+B PARALLELED at both positions (NPAR=2 always-on, user ruling): e_n 1.1 -> 0.78 nV/rtHz, outputs joined via 10R ballasts (bom 4)"),
-    "roab":  ("10", FP["R0603"], "TNPW060310R0BEEA", "op-amp output ballast for paralleled OPA1612 halves (NPAR=2, TIA + MFB): forces equal drive of the shared OA_x node, ~50 uA worst-case circulation at 500 uV dVos; signal-side only sees BUF634 input bias. 0.1 % B grade - consolidated onto the R105/106 line for volume (user ruling)"),
+    "roab":  ("10", FP["R0603"], "RNCF0603AKT10R0", "op-amp output ballast for paralleled OPA1612 halves (NPAR=2, TIA + MFB): forces equal drive of the shared OA_x node, ~50 uA worst-case circulation at 500 uV dVos; signal-side only sees BUF634 input bias. Stackpole RNCF 0.05 % / 10 ppm 0603 0.1 W - tighter match than the 0.1 % TNPW it replaces at lower cost (user ruling 2026-12-16); same line also serves R105/106 bias-buffer isolation"),
     "buf":   ("BUF634A", FP["BUF_DDA8"], "BUF634AIDDAR", "output buffer inside the TIA loop; DDA HSOIC-8 PowerPAD and 13-via array tied to V-; BW pin to V- (max bandwidth) (bom 4)"),
     "rld":   ("2.2k", FP["R0805"], "ERA-6APB222V", "R_ld 2.2k across OUT_P/M (rescell 2026-12-14 defined 6 Vrms FS load; dead-key resolved 2026-12-16, user ruling - placed on IV sheet pre-build-out): Panasonic ERA-6A 0.1 % 15 ppm 0805, standardized with the cell resistors; dissipation 17 mW @ 0 dBFS, 44 mW sustained max-code (~35 % of 0.125 W rating); drop-in upgrade path to RG2012L 0.01 %/2 ppm or foil for production"),
     "ccol":  ("22n", FP["C0805"], "GRM2165C1H223JA01D", "C_col1: RTZ slam absorber RELOCATED to the cascode drain node cas_p/m (pi-filter 2026-11-28, OPA161X_MITIGATION_REPORT; 15n -> 22n with the 500 nH 2929SQ retune 2026-12-15) - shunts the RTZ step before the summing node, C0G 50 V 0805"),
@@ -1959,7 +1959,7 @@ IV_PARTS = {  # IV sheet pass 2026-09-28 (bom 4)
     "c120p": ("120p", FP["C0603"], "GRM1885C1H121GA01D", "REV B: MFB local HF lead C305/C306 OPA-out->VSUM, bypasses BUF634A above ~15 MHz - rescaled 180p -> 120p with the 560/210 foil-native MFB, C0G 50 V +/-2% (MPN VERIFY)"),
     "c220p": ("220p", FP["C0603"], "GRM1885C2A221FA01D", "REV B Block 4: XLR RF shunt C401/C402 220 pF C0G 100 V"),
     "cfilm": ("1u",   FP["FILMR82"], "R82DC4100DQ60J", "REV B integrator/bias caps C103/C501/C502/C503, KEMET R82 metallized PET film 63 V (low-DA - film per dielectric discipline, same part class as REF5F filter)"),
-    "servo": ("OPA2192", FP["SOIC8"], "OPA2192IDR", "U501 split-axis DC servo: OPA2192 dual CMOS 5 uV typ / 25 uV max V_os, 0.2 uV/C, 5 pA I_B - A = CM loop into VREF_V_MID via 200k, B = diff loop into VSUM_P via 100k, SOIC-8"),
+    "servo": ("ADA4522-2", FP["SOIC8"], "ADA4522-2ARZ", "U616 split-axis DC servo: ADA4522-2 zero-drift dual, 5 uV max V_os, 22 nV/C max drift, 50 pA I_B, 55 V span (replaces OPA2192IDR - TI 26 wk lead; pin-compatible SOIC-8; chopper ~700 kHz attenuated ~-113 dB by integrator + injection RC) - A = CM loop into VREF_V_MID via 200k, B = diff loop into VSUM_P via 100k, SOIC-8"),
     "rmfb":  ("560", FP["R1206"], "ERA-8APB561V", "MFB R_in/R_fb REV B foil-native 560 R: BRING-UP thin film Panasonic ERA-8A 0.1 % 15 ppm 1206 1/4 W (~17 mW avg = 7 % duty). Production spin swaps to VPG Bulk Metal Foil SAME VALUE (user ruling) - rescaled 332 -> 560 for the E24-cap Bessel fit"),
     "rmfbs": ("210", FP["R0805"], "RN73C2A210RBTDF", "MFB R_s A->VSUM REV B foil-native 210 R: thin film TE RN73 0.1 % 10 ppm 0805 PERMANENT (node A is virtual-gnd at audio - ~uW dissipation, foil never needed). Rescaled 165 -> 210"),
 }
@@ -2196,13 +2196,13 @@ def build_channel(ch, cell, core, iv, refs, d):
     #   Fully differential dual-stage: Block1 pi-filter -> Block2 composite TIA (137 foil / 3.9n,
     #   Bessel pole-1 297.9 kHz) -> Block3 MFB V-stage (2nd-order Bessel 344 kHz Q=0.698, unity
     #   inverting, strips +1.65 V CM) -> Block4 relay/XLR (OUT sheet). Block5 ratiometric bias
-    #   (V_VG = VREF_DAC/2 = +1.650 V; V_REF_V = V_VG/2 = +0.825 V). Block6 U501 OPA2192 split-axis
+    #   (V_VG = VREF_DAC/2 = +1.650 V; V_REF_V = V_VG/2 = +0.825 V). Block6 U616 ADA4522-2 split-axis
     #   servos.
     iv.text("REV B (bfdac_analog_iv_v_revB): fully differential dual-stage I/V + V. Block1 pi-filter 22n|500n 2929SQ||22R|2.2n|15R+1n (values locked 2026-12-15);"
             " Block2 TIA: OPA1612 pkg/leg (A+B paralleled NPAR=2 via 10R ballasts) + BUF634A BW->N15A, R_f 137 R thin-film bring-up (production: Bulk Metal Foil same value), C_f 3.9n C0G (297.9 kHz Bessel pole-1) -> IV_P/M"
             " (+1.65 V CM, +-4.285 Vpk SE). Block3 MFB: 560 in / 210 series / 560 fb, 2.7n shunt, 560p+120p split fb = 680p eff (f0 342.5 kHz, Q 0.697, unity inverting - strips +1.65 V CM,"
             " -98 dB @ 6.144 MHz) -> OUT_P/M. Block4 (OUT sheet): 24.9R + K4 DPDT + XLR, 220 pF shunts.", 20, 17)
-    iv.text("Block5 bias: U101 OPA1612 - A: VREF_DAC/2 -> V_VG (fp 3.2 Hz), B: V_VG/2 -> V_REF_V (C103 film, fp 31.8 Hz, servo-trimmed). Block6 U616 OPA2192 split-axis servos:"
+    iv.text("Block5 bias: U101 OPA1612 - A: VREF_DAC/2 -> V_VG (fp 3.2 Hz), B: V_VG/2 -> V_REF_V (C103 film, fp 31.8 Hz, servo-trimmed). Block6 U616 ADA4522-2 split-axis servos:"
             " A = CM integrator (R616/617 100k from OUT_P/M, C616 1u film) -> R618 200k into VREF_V_MID (fc 0.159 Hz, PM 89.7, +-675 mV); B = symmetric diff integrator"
             " (R619/620 332k, C617/618 1u film) -> R621 100k into VSUM_P, R622 100k VSUM_M->V_REF_V RF match (f_hp 0.00317 Hz, +-89 mV). Sense taps pre-relay = closed while muted."
             " R105/R106 10 R buffer isolation (outnet pattern; doc lists none - added for the 4.7 uF output caps, verify vs dropin deck).", 20, 21)
@@ -2306,7 +2306,7 @@ def build_channel(ch, cell, core, iv, refs, d):
     iv.place("Device:R", "R102", v, 20, 215, {"1": ("L", "VVG_SET"), "2": GND}, deckname="R_vg2", **k)
     iv.place("Device:R", "R103", v, 20, 245, {"1": G("v_vg"), "2": ("L", "VREF_V_MID")}, deckname="R_rv1", **k)
     iv.place("Device:R", "R104", v, 20, 260, {"1": ("L", "VREF_V_MID"), "2": GND}, deckname="R_rv2", **k)
-    k, v = ip("rp01", "10", "10R0")
+    k, v = ip("roab")
     iv.place("Device:R", "R105", v, 60, 200, {"1": ("L", "VVG_BUF"), "2": G("v_vg")}, deckname="R_vg_out", **k)
     iv.place("Device:R", "R106", v, 60, 245, {"1": ("L", "VREF_V_BUF"), "2": G("v_ref_v")}, deckname="R_rv_out", **k)
     k, v = ip("cldo")
@@ -2325,7 +2325,7 @@ def build_channel(ch, cell, core, iv, refs, d):
     iv.place("Amplifier_Operational:OPA1612AxD", "U101", v, 45, 225,
              {"V+": G("p15a"), "V-": G("n15a")}, unit=3, **k)
 
-    # --- Block 6: U616 OPA2192 split-axis servos (>=14 mm X & >=15 mm Y clearance everywhere) ---
+    # --- Block 6: U616 ADA4522-2 split-axis servos (>=14 mm X & >=15 mm Y clearance everywhere) ---
     #     A (unit1): CM integrator R616/617 100k OUT_P/M -> SRV_CM, C616 1u film fb; inject R618 200k -> VREF_V_MID.
     #     B (unit2): symmetric diff integrator R619 332k OUT_P->(+) + C617 1u->GND; R620 332k OUT_M->(-) + C618 1u->out;
     #        inject R621 100k -> VSUM_P; R622 100k VSUM_M -> V_REF_V (RF impedance match).
@@ -2347,11 +2347,11 @@ def build_channel(ch, cell, core, iv, refs, d):
     iv.place("Device:R", "R621", v, 245, 200, {"1": ("L", "SRV_D_OUT"), "2": ("L", "VSUM_P")}, deckname="R_sdv_inj", **k)
     iv.place("Device:R", "R622", v, 245, 218, {"1": ("L", "VSUM_M"), "2": G("v_ref_v")}, deckname="R_sdv_bal", **k)
     k, v = ip("servo")
-    iv.place(LOCALLIB + ":OPA2192IDR", "U616", v, 140, 205,
+    iv.place(LOCALLIB + ":ADA4522-2ARZ", "U616", v, 140, 205,
              {"-": ("L", "SRV_CM"), "+": GND, "1": ("L", "SRV_CM_OUT")}, unit=1, **k)
-    iv.place(LOCALLIB + ":OPA2192IDR", "U616", v, 215, 205,
+    iv.place(LOCALLIB + ":ADA4522-2ARZ", "U616", v, 215, 205,
              {"-": ("L", "SRV_DM"), "+": ("L", "SRV_DP"), "7": ("L", "SRV_D_OUT")}, unit=2, **k)
-    iv.place(LOCALLIB + ":OPA2192IDR", "U616", v, 170, 250,
+    iv.place(LOCALLIB + ":ADA4522-2ARZ", "U616", v, 170, 250,
              {"V+": G("p15a"), "V-": G("n15a")}, unit=3, **k)
     k, v = ip("cdec")
     iv.place("Device:C", "C105", v, 80, 230, {"1": G("p15a"), "2": GND}, **k)
@@ -2379,6 +2379,24 @@ def build_channel(ch, cell, core, iv, refs, d):
     tp(iv, "TP995", 445, 40 + 26 * 9, GND, kind="pad", value="COLM_GND")
     tp(iv, "TP996", 415, 40 + 26 * 10, GND)
     tp(iv, "TP997", 445, 40 + 26 * 10, GND)
+
+    # --- Servo + stage-interior test points (user-approved 2026-12-11): the U616 servo loop
+    #     had zero probe access - integrator outputs (rail/drift check), input pins
+    #     (chopper-spur bench measurement), TIA output and stage-2 pre-buffer nodes
+    #     (stage isolation), VSUM junctions via 1k stubs (rule b, same as COL taps).
+    #     CAS_P/CAS_M deliberately omitted: the pi-filter cap pads serve as probe taps.
+    tp(iv, "TP955", 475, 40, ("L", "SRV_D_OUT"), kind="tht")
+    tp(iv, "TP956", 475, 66, ("L", "SRV_CM_OUT"), kind="tht")
+    tp(iv, "TP957", 475, 92, ("L", "SRV_DP"), kind="pad")
+    tp(iv, "TP958", 475, 118, ("L", "SRV_DM"), kind="pad")
+    tp(iv, "TP959", 475, 144, ("L", "SRV_CM"), kind="pad")
+    tp(iv, "TP960", 475, 170, ("L", "VREF_V_MID"), kind="tht")
+    tp(iv, "TP961", 475, 196, ("L", "OA_P"), kind="pad")
+    tp(iv, "TP962", 475, 222, ("L", "OA_M"), kind="pad")
+    tp(iv, "TP963", 475, 248, ("L", "OAV_P"), kind="pad")
+    tp(iv, "TP964", 475, 274, ("L", "OAV_M"), kind="pad")
+    tp_stub(iv, "TP965", "R691", 475, 300, ("L", "VSUM_P"), "TP_VSUMP", ip)
+    tp_stub(iv, "TP966", "R692", 475, 326, ("L", "VSUM_M"), "TP_VSUMM", ip)
 
     # ---------------- refs sheet: rail inputs (PWR_FLAG table) + realised references / biases (bom 9, 2026-10-06)
     refs.text("RAILS: DUAL-MONO POL (user rulings 2026-10-12, bom 17(m3)) - every POL LDO sits on the sheet it powers; only the pre-reg entry is on"
@@ -2487,7 +2505,7 @@ def build_channel(ch, cell, core, iv, refs, d):
         dual("U902", 140, 150, "fetamp", (("L", "SPARE_A"), GND, ("L", "SPARE_A")),
              (("L", "SPARE_B"), GND, ("L", "SPARE_B")))
     # --- REV B: V_VG/V_REF_V bias chain STRUCK here - moved to the IV_V sheet Block 5 (U101:
-    #     VREF_DAC/2 -> V_VG = +1.650 V, V_VG/2 -> V_REF_V = +0.825 V) where U501 OPA2192 split-axis
+    #     VREF_DAC/2 -> V_VG = +1.650 V, V_VG/2 -> V_REF_V = +0.825 V) where U616 ADA4522-2 split-axis
     #     servos close the DC loops.  The +1.315 V open-loop shift is replaced by servo authority.
     #     U903 package removed (was the V_VG buffer; its VREF/spare halves died with the cascode plant).
     refs.text("REV B: V_VG/V_REF_V bias moved to the IV_V sheet (Block 5, U101). U903 struck.", 20, 245)

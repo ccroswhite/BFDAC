@@ -5507,13 +5507,13 @@
 	)
 	(embedded_fonts no)
 )
-(symbol "OPA2192IDR" (pin_names (offset 0) (hide yes)) (exclude_from_sim no) (in_bom yes) (on_board yes)
+(symbol "ADA4522-2ARZ" (pin_names (offset 0) (hide yes)) (exclude_from_sim no) (in_bom yes) (on_board yes)
 	(property "Reference" "U" (at 0 0 0) (effects (font (size 1.27 1.27))))
-	(property "Value" "OPA2192IDR" (at 0 0 0) (effects (font (size 1.27 1.27))))
+	(property "Value" "ADA4522-2ARZ" (at 0 0 0) (effects (font (size 1.27 1.27))))
 	(property "Footprint" "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm" (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27))))
-	(property "Datasheet" "https://www.ti.com/lit/ds/symlink/opa2192.pdf" (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27))))
-	(property "Description" "TI OPA2192IDR dual 36 V CMOS op-amp, 5 uV typ Vos / 0.2 uV-C, 5 pA Ib, SOIC-8 - IV sheet split-axis servo U616 (bom 4). Graphics/pins cloned from OPA1656ID (same standard SOIC-8 dual pinout; stock KiCad lib has no OPA2192)" (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27))))
-	(symbol "OPA2192IDR_1_1"
+	(property "Datasheet" "https://www.analog.com/media/en/technical-documentation/data-sheets/ada4522-1_4522-2_4522-4.pdf" (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27))))
+	(property "Description" "ADI ADA4522-2ARZ dual 55 V zero-drift CMOS op-amp, 5 uV max Vos / 22 nV-C max drift, 50 pA Ib, SOIC-8 - IV sheet split-axis servo U616 (replaces OPA2192IDR - 26 wk lead 2026-12; chopper ripple killed by 0.16 Hz servo loop, ~-113 dB integrator + injection-RC filtering; pin-compatible). Graphics/pins cloned from OPA1656ID (same standard SOIC-8 dual pinout)" (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27))))
+	(symbol "ADA4522-2ARZ_1_1"
 		(polyline
 			(pts
 				(xy -5.08 5.08)
@@ -5533,7 +5533,7 @@
 		(pin input line (at -7.62 -2.54 0) (length 2.54) (name "-" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27)))))
 		(pin input line (at -7.62 2.54 0) (length 2.54) (name "+" (effects (font (size 1.27 1.27)))) (number "3" (effects (font (size 1.27 1.27)))))
 	)
-	(symbol "OPA2192IDR_2_1"
+	(symbol "ADA4522-2ARZ_2_1"
 		(polyline
 			(pts
 				(xy -5.08 5.08)
@@ -5553,7 +5553,7 @@
 		(pin input line (at -7.62 -2.54 0) (length 2.54) (name "-" (effects (font (size 1.27 1.27)))) (number "6" (effects (font (size 1.27 1.27)))))
 		(pin output line (at 7.62 0 180) (length 2.54) (name "" (effects (font (size 1.27 1.27)))) (number "7" (effects (font (size 1.27 1.27)))))
 	)
-	(symbol "OPA2192IDR_3_1"
+	(symbol "ADA4522-2ARZ_3_1"
 		(pin power_in line (at -2.54 -7.62 90) (length 2.54) (name "V-" (effects (font (size 1.27 1.27)))) (number "4" (effects (font (size 1.27 1.27)))))
 		(pin power_in line (at -2.54 7.62 270) (length 2.54) (name "V+" (effects (font (size 1.27 1.27)))) (number "8" (effects (font (size 1.27 1.27)))))
 	)
