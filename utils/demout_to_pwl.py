@@ -186,7 +186,9 @@ src = re.sub(r"^\.tran \S+ \S+ \S+.*$",
 # lag error from adaptive-timestep edge clustering). iv_diff/out_cm split
 # Stage-1 vs Stage-2 + CM health for +1 trace over the old 4-trace set.
 src = re.sub(r"^\.save .*$",
-             ".save V(diffout) V(col_p) V(col_m) V(iv_diff) V(out_cm)",
+             ".save V(diffout) V(col_p) V(col_m) V(iv_diff) V(out_cm) "
+             "V(v_vg) V(v_ref_v) V(vsum_p) V(vsum_m) V(vref_dac) "
+             "I(R_f_p) I(R_mfb_in_p) I(R_load) I(R_mfb_fb_p) I(R_bo_p)",
              src, count=1, flags=re.M)
 # -140 dB-grade solver tolerances (reltol 1e-6, abstol 1e-13, vntol 1e-9).
 # numdgt=15 writes .raw traces as float64 — the default float32 mantissa

@@ -476,8 +476,8 @@ B_ocm  out_cm  0 V = 0.5 * (V(out_p) + V(out_m))
 * (demout_to_pwl.py patches tstop automatically — keep solver=alt & numdgt=15!)
 .tran 2n 1354.166667u 20.833333u 0.317891439n
 
-.save V(diffout) V(col_p) V(col_m) V(iv_diff) V(out_cm)
-* --- 11. Zero-cost .meas Watchdogs (log only, 0 bytes in .raw) ----------------
+.save V(diffout) V(col_p) V(col_m) V(iv_diff) V(out_cm) V(v_vg) V(v_ref_v) V(vsum_p) V(vsum_m) V(vref_dac) I(R_f_p) I(R_mfb_in_p) I(R_load) I(R_mfb_fb_p) I(R_bo_p)
+* --- 11. .meas Watchdogs (log only; all referenced nodes MUST be in .save) ---
 * NOTE: with Tstart>0 LTspice shifts the .raw time axis to 0 — saved data runs
 * [0 .. M*Ts]. FROM=0 / AT on the shifted axis are correct for ANY Tstart.
 * Summing-junction excursions vs actual bias nodes

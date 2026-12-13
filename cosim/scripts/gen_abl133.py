@@ -40,7 +40,9 @@ src, n_tr = re.subn(r"^\.tran .*$",
 assert n_tr == 1, ".tran line not found"
 
 src, n_sv = re.subn(r"^\.save .*$",
-                    ".save V(diffout) V(col_p) V(col_m) V(iv_diff) V(out_cm)",
+                    ".save V(diffout) V(col_p) V(col_m) V(iv_diff) V(out_cm) "
+                    "V(v_vg) V(v_ref_v) V(vsum_p) V(vsum_m) V(vref_dac) "
+                    "I(R_f_p) I(R_mfb_in_p) I(R_load) I(R_mfb_fb_p) I(R_bo_p)",
                     src, count=1, flags=re.M)
 assert n_sv == 1, ".save line not found"
 

@@ -42,6 +42,10 @@
 .param zrail_l  = 0.5n
 .param mc_en    = 1
 .param opa_lin  = 0
+.param fet_lin  = 0                   ; 1 = replace cell push-pull FETs with ideal
+                                    ; linear 14.65R conductance (ablation: removes
+                                    ; CMOS shoot-through + Cbd/Cgd charge injection,
+                                    ; keeps R_gp/C_gp gate timing + skew_pm intact)
 
 .func h1(x) { sin(12.9898*x + 1.2345) }
 .func h2(x) { sin(78.2330*x + 4.5678) }
@@ -114,7 +118,7 @@ B_dinm din_m 0 V = { vref_nom - V(din_p) }
 * Pre-driver path + deterministic 1Q vs 2Q arrival skew (skew_pm = 20 ps +/- cell spread)
 * delay() history-buffer removed 2026-12-14 (RAM flat-fix): skew folded into RC tau
 * 50%% threshold shift = 0.693*tau -> t_m += skew_eff/0.69315 models the 20 ps skew
-.param skew_eff = { max(1p, skew_pm * (1 + mc_en*0.25*h1(idx+17))) }
+.param skew_eff = { max(0, skew_pm * (1 + mc_en*0.25*h1(idx+17))) }
 .param t_p = { tau_gate * (1 + mc_en*0.03*h3(idx)) }
 .param t_m = { tau_gate * (1 - mc_en*0.03*h3(idx)) + skew_eff/0.69315 }
 R_gp    din_p gp_g  100
@@ -123,12 +127,20 @@ R_gm    din_m gm_g  100
 C_gm    gm_g  gnd_c {t_m/100}
 
 * Matched same-die 1Q & 2Q CMOS push-pull output stages (W/L scaled to ~18.5R P / ~10.8R N)
-.param w_scale = { 1.0 + mc_en*0.05*h2(idx) }
+* fet_lin=1 shrinks W ~0 (FETs inert) -> B_q*_lin ideal 14.65R conductance drives
+* the legs instead: linear switch, no shoot-through, no Cbd/Cgd injection.
+.param w_scale = { (1.0 + mc_en*0.05*h2(idx)) * (1 - fet_lin*0.99999) }
 MP1 q_p gp_g vdd_i vdd_i LVC_PMOS W={220u*w_scale} L=0.35u
 MN1 q_p gp_g gnd_c gnd_c LVC_NMOS W={160u*w_scale} L=0.35u
 
 MP2 q_m gm_g vdd_i vdd_i LVC_PMOS W={220u*w_scale*(1 + mc_en*0.008*h3(idx+31))} L=0.35u
 MN2 q_m gm_g gnd_c gnd_c LVC_NMOS W={160u*w_scale*(1 - mc_en*0.008*h3(idx+31))} L=0.35u
+
+* Ideal-switch replacement path (inert at fet_lin=0): uramp keeps the gate
+* transition continuous (10% rail window) — a hard if() fails to converge.
+* 14.65R = (18.5R P + 10.8R N)/2 average R_on
+B_qp_lin q_p gnd_c I = { fet_lin * ( V(vdd_i)*uramp((vref_nom*0.5 - V(gp_g))/(vref_nom*0.1)) - V(q_p) ) / 14.65 }
+B_qm_lin q_m gnd_c I = { fet_lin * ( V(vdd_i)*uramp((vref_nom*0.5 - V(gm_g))/(vref_nom*0.1)) - V(q_m) ) / 14.65 }
 
 * Susumu RG2012L-222-L-T05 Precision Thin-Film Resistors (2.200 kOhm +/- 0.01% = +/-100 ppm)
 .param rp_val = { rcell * (1 + mc_en*0.0001*h1(idx)) }
@@ -436,6 +448,13 @@ R_load     out_p   out_m     {r_load}
 .param r_eff_nom = {rcell + 14.65}
 .param v_per_code = {1.5 * vref_nom * rf_val / r_eff_nom}
 B_diff diffout 0 V = (V(xlr_hot) - V(xlr_cold)) / {v_per_code}
+* Stage-1 differential in normalized codes: positive codes -> cas_p sourced ->
+* iv_p falls (TIA inverts). Splits Stage-1 (cell+TIA) vs Stage-2 (MFB+BUF634A)
+* contributions in the FIR/residual pipeline without saving raw P/M pins.
+B_ivd  iv_diff 0 V = (V(iv_m) - V(iv_p)) / {v_per_code}
+* Output common-mode monitor: exposes v_vg / v_ref_v drift, Ron asymmetry and
+* 6.144 MHz CM feedthrough before mc_en converts it into differential HD2.
+B_ocm  out_cm  0 V = 0.5 * (V(out_p) + V(out_m))
 * --- 9. Initial Conditions (Zero t=0 Settling Shock!) -------------------------
 * Midscale k=32: cas/col/IV = v_vg = 1.650; VSUM/A = v_ref_v = 0.825;
 * OUT_P/M = 2*v_ref_v - IV = 0.000 V DC (the MFB strips the +1.65 V CM so the
@@ -457,5 +476,24 @@ B_diff diffout 0 V = (V(xlr_hot) - V(xlr_cold)) / {v_per_code}
 * (demout_to_pwl.py patches tstop automatically — keep solver=alt & numdgt=15!)
 .tran 2n 1354.166667u 20.833333u 0.317891439n
 
-.save V(diffout) V(col_p) V(col_m) V(nsch)
+.save V(diffout) V(col_p) V(col_m) V(iv_diff) V(out_cm) V(v_vg) V(v_ref_v) V(vsum_p) V(vsum_m) V(vref_dac) I(R_f_p) I(R_mfb_in_p) I(R_load) I(R_mfb_fb_p) I(R_bo_p)
+* --- 11. .meas Watchdogs (log only; all referenced nodes MUST be in .save) ---
+* NOTE: with Tstart>0 LTspice shifts the .raw time axis to 0 — saved data runs
+* [0 .. M*Ts]. FROM=0 / AT on the shifted axis are correct for ANY Tstart.
+* Summing-junction excursions vs actual bias nodes
+.meas tran vcol_p_pk   MAX ABS(V(col_p)-V(v_vg))     FROM=0
+.meas tran vcol_m_pk   MAX ABS(V(col_m)-V(v_vg))     FROM=0
+.meas tran vsum_p_pk   MAX ABS(V(vsum_p)-V(v_ref_v)) FROM=0
+.meas tran vsum_m_pk   MAX ABS(V(vsum_m)-V(v_ref_v)) FROM=0
+* Bias/reference rail ripple (zrail bounce, v_vg / v_ref_v isolation)
+.meas tran vref_pp     PP  V(vref_dac)               FROM=0
+.meas tran vvg_pp      PP  V(v_vg)                   FROM=0
+.meas tran vrv_pp      PP  V(v_ref_v)                FROM=0
+* Stage-1 OPA1612 + Stage-2 BUF634A peak output currents (headroom watchdog)
+.meas tran iopa_pk     MAX ABS(I(R_f_p)+I(R_mfb_in_p))          FROM=0
+.meas tran ibuf_pk     MAX ABS(I(R_load)+I(R_mfb_fb_p)+I(R_bo_p)) FROM=0
+* Chunk-seam continuity: compare chunk k end vs k+1 start straight from .log
+* (shifted axis: first sample ~0; end = 8192*Ts - 1n margin = 1333.332333u)
+.meas tran seam_start  FIND V(diffout) AT=1n
+.meas tran seam_end    FIND V(diffout) AT=1333.332333u
 .end

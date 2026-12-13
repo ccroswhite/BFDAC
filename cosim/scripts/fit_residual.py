@@ -92,7 +92,16 @@ def analyze(raw_path, code, nper, want):
 
 
 def main():
-    pos = [a for a in sys.argv[1:] if not a.startswith("-")]
+    pos, skip = [], False
+    for a in sys.argv[1:]:
+        if skip:
+            skip = False
+            continue
+        if a in ("--nrec", "--vars"):
+            skip = True
+            continue
+        if not a.startswith("-"):
+            pos.append(a)
     nrec = 0
     want = list(SIG) + list(CM)
     if "--nrec" in sys.argv:
