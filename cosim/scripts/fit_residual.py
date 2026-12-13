@@ -35,6 +35,36 @@ SIG     = ("diffout", "iv_diff")        # FIR+intercept fit
 CM      = ("out_cm",)                   # stats only
 
 
+def period_mean_exact(t, v, nper, t0=0.0):
+    """Exact (1/Ts) integral over [t0+k*Ts, t0+(k+1)*Ts] via piecewise-linear
+    antiderivative evaluated at the grid boundaries. Replaces the floor(t/Ts)
+    binning + per-bin trapz, whose un-interpolated boundary slivers jitter
+    the integral centroid by ~50-65 ps and inject slope-proportional error
+    (the n20k +9..16 dB extraction noise)."""
+    keep = np.empty(len(t), dtype=bool)
+    keep[0] = True
+    keep[1:] = np.diff(t) > 0.0
+    t = t[keep]
+    v = v[keep]
+
+    tg = t0 + np.arange(nper + 1, dtype=np.float64) * TS
+    if t[0] > tg[0] + 1e-12 or t[-1] < tg[-1] - 1e-9:
+        raise SystemExit(
+            f"raw span [{t[0]:.9e}, {t[-1]:.9e}] does not cover [{tg[0]:.9e}, {tg[-1]:.9e}]")
+    tg = np.clip(tg, t[0], t[-1])
+
+    F = np.empty_like(t, dtype=np.float64)
+    F[0] = 0.0
+    F[1:] = np.cumsum(0.5 * (v[:-1] + v[1:]) * np.diff(t))
+
+    j = np.clip(np.searchsorted(t, tg, side="right") - 1, 0, len(t) - 2)
+    alpha = (tg - t[j]) / (t[j + 1] - t[j])
+    vg = v[j] + (v[j + 1] - v[j]) * alpha
+    Fg = F[j] + 0.5 * (v[j] + vg) * (tg - t[j])
+
+    return np.diff(Fg) / TS
+
+
 def period_mean_trapz(t, v, nper):
     """Exact t00 extraction: bin by floor(t/Ts), trapz / actual span."""
     k = np.clip((t / TS).astype(np.int64), 0, nper - 1)
@@ -82,7 +112,7 @@ def analyze(raw_path, code, nper, want):
         key = f"V({v})"
         if key not in names:
             continue
-        pa = period_mean_trapz(data[0], data[names.index(key)], nper)
+        pa = period_mean_exact(data[0], data[names.index(key)], nper)
         if v in SIG:
             h, c, r = fit(code[:nper] - 32.0, pa)
             ib = bandrms(r)
