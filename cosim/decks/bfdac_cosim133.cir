@@ -17,7 +17,7 @@
 * ==============================================================================
 
 * --- 1. Timing & Torture-Sweep Parameters -------------------------------------
-.param Ts=162.7604n                  ; 6.144 MHz pace period (177.1542n for 44.1k)
+.param Ts={1/6144000}                ; exact 6.144 MHz pace period (162.760416667 ns)
 .param tc       = {Ts/8}             ; 20.34505 ns cell_clk period
 .param rtz_rest = 0                  ; 0 = deck applies 6-of-8 RTZ gate + alternating
                                      ; parity split-midscale rest to NRZ selXX.txt
@@ -127,20 +127,24 @@ R_gm    din_m gm_g  100
 C_gm    gm_g  gnd_c {t_m/100}
 
 * Matched same-die 1Q & 2Q CMOS push-pull output stages (W/L scaled to ~18.5R P / ~10.8R N)
-* fet_lin=1 shrinks W ~0 (FETs inert) -> B_q*_lin ideal 14.65R conductance drives
-* the legs instead: linear switch, no shoot-through, no Cbd/Cgd injection.
-.param w_scale = { (1.0 + mc_en*0.05*h2(idx)) * (1 - fet_lin*0.99999) }
-MP1 q_p gp_g vdd_i vdd_i LVC_PMOS W={220u*w_scale} L=0.35u
-MN1 q_p gp_g gnd_c gnd_c LVC_NMOS W={160u*w_scale} L=0.35u
+* fet_lin=1: m_fet=1e-6 instance multiplier scales channel current, body-diode
+* IS, AND fixed LEVEL=1 CBD/CBS/CGDO/CGSO all to ~0 -> B_q*_lin ideal 14.65R
+* conductance drives the legs instead: linear switch, no shoot-through.
+.param w_scale = { 1.0 + mc_en*0.05*h2(idx) }
+.param m_fet   = { 1 - fet_lin*0.999999 }
+MP1 q_p gp_g vdd_i vdd_i LVC_PMOS W={220u*w_scale} L=0.35u m={m_fet}
+MN1 q_p gp_g gnd_c gnd_c LVC_NMOS W={160u*w_scale} L=0.35u m={m_fet}
 
-MP2 q_m gm_g vdd_i vdd_i LVC_PMOS W={220u*w_scale*(1 + mc_en*0.008*h3(idx+31))} L=0.35u
-MN2 q_m gm_g gnd_c gnd_c LVC_NMOS W={160u*w_scale*(1 - mc_en*0.008*h3(idx+31))} L=0.35u
+MP2 q_m gm_g vdd_i vdd_i LVC_PMOS W={220u*w_scale*(1 + mc_en*0.008*h3(idx+31))} L=0.35u m={m_fet}
+MN2 q_m gm_g gnd_c gnd_c LVC_NMOS W={160u*w_scale*(1 - mc_en*0.008*h3(idx+31))} L=0.35u m={m_fet}
 
-* Ideal-switch replacement path (inert at fet_lin=0): uramp keeps the gate
-* transition continuous (10% rail window) — a hard if() fails to converge.
+* Ideal-switch replacement path (inert at fet_lin=0): passive +14.65R Thevenin
+* conductance to a bounded, C^inf-smooth target: 0.5*(1+tanh) is strictly
+* inside [0, V(vdd_i)] with symmetric midpoint at exact vref_nom/2 = 1.650 V
+* (~99 mV transition band), zero shoot-through, no derivative kinks.
 * 14.65R = (18.5R P + 10.8R N)/2 average R_on
-B_qp_lin q_p gnd_c I = { fet_lin * ( V(vdd_i)*uramp((vref_nom*0.5 - V(gp_g))/(vref_nom*0.1)) - V(q_p) ) / 14.65 }
-B_qm_lin q_m gnd_c I = { fet_lin * ( V(vdd_i)*uramp((vref_nom*0.5 - V(gm_g))/(vref_nom*0.1)) - V(q_m) ) / 14.65 }
+B_qp_lin q_p gnd_c I = { fet_lin * ( V(q_p,gnd_c) - V(vdd_i,gnd_c)*0.5*(1 + tanh((vref_nom*0.5 - V(gp_g,gnd_c))/(vref_nom*0.03))) ) / 14.65 }
+B_qm_lin q_m gnd_c I = { fet_lin * ( V(q_m,gnd_c) - V(vdd_i,gnd_c)*0.5*(1 + tanh((vref_nom*0.5 - V(gm_g,gnd_c))/(vref_nom*0.03))) ) / 14.65 }
 
 * Susumu RG2012L-222-L-T05 Precision Thin-Film Resistors (2.200 kOhm +/- 0.01% = +/-100 ppm)
 .param rp_val = { rcell * (1 + mc_en*0.0001*h1(idx)) }
