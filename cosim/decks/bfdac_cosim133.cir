@@ -474,7 +474,7 @@ B_ocm  out_cm  0 V = 0.5 * (V(out_p) + V(out_m))
 .ic V(snub_p)={vvg_nom} V(snub_m)={vvg_nom}
 .ic V(srv_cm_out)={vrv_nom} V(srv_d_out)={vrv_nom}
 * --- 10. High-Precision (-145 dB Grade) Solver & Transient Directives ---------
-.options gmin=1e-11 abstol=1e-13 solver=alt vntol=1e-9 reltol=1e-6 trtol=1 plotwinsize=0 numdgt=15
+.options gmin=1e-11 abstol=1e-11 solver=alt vntol=1e-7 reltol=3e-6 trtol=7 plotwinsize=0 numdgt=15
 .temp 45
 * Default: 16,384 pace periods = 2666.666394 us, exact maxstep = Ts / 512 = 0.317891406 ns
 * (demout_to_pwl.py patches tstop automatically — keep solver=alt & numdgt=15!)
