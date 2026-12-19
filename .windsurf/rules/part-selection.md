@@ -109,3 +109,16 @@ Current audit status (as of 2026-10-24):
   bfdac:Varistor_IsoM5_D14_P10.0mm — note **10 mm** lead pitch, not
   7.5). Closes bom 17p open item (g). Replaces 3× S14K275 baseline.
 
+
+## Composite I/V & MFB Stability Rule (BUF634A + OPA1612)
+
+- **No un-isolated shunt capacitance on summing nodes (`COL_P/M`, `VSUM_P/M`):**
+  TI `BUF634A` exhibits inductive open-loop output impedance (`~3.9 Ω` DC rising to `~16.3 Ω @ +61°` at `50 MHz`, `L_o ≈ 49 nH`), and `OPA1612` exhibits inductive `Z_out` above `1 MHz`. Any low-ESR shunt capacitor placed directly on `COL_P/M` forms a series tank through `C_f` (`3.9 nF`) against `BUF634A`'s `L_o`, collapsing Stage-1 phase margin below `0°` (`~20 MHz` oscillation).
+- **Mandatory schematic constraints:**
+  - Stage 1 (`Option 1D`): No `C_col2` or `R_snub/C_snub` on `COL_P/M`; keep the damped `500 nH || 22 Ω` isolator directly between `C_col1` (`22 nF`) and `COL_P/M`.
+  - Stage 2: No split HF bypass capacitor (`C_mfb_hf = 0 pF`) from `OAV_P/M` to `VSUM_P/M`; place full `680 pF` (`C_mfb_fb`) directly from `OUT_P/M` to `VSUM_P/M`, relying on `R_mfb_s` (`210 Ω`) to isolate `C_mfb_sh` (`2.7 nF`).
+- **PCB layout constraints:**
+  - Keep `COL_P/M` and `VSUM_P/M` copper islands minimal and **void the reference ground plane directly beneath those pads/traces** to hold parasitic node capacitance `< 5–10 pF`.
+  - Place `10 µF` X7R + `100 nF` C0G decoupling directly at every `OPA1612` / `BUF634A` `P15A`/`N15A` pin to `GND` (not rail-to-rail), with zero series ferrite beads or `> 0.5 Ω` resistors between the `LT3045`/`LT3094` POL outputs and the I/V supply pins.
+
+*(Locked 2026-12-15, verified on TI `OPA161x.LIB` + `buf634a_a.lib` Tian loop-gain: S1 43.7 MHz/+75.5°/+24.0 dB, S2 52.5 MHz/+62.0°/+24.4 dB, .noise 1.746 µVrms diff, .four THD ≤ 0.0002%.)*

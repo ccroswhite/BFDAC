@@ -12,26 +12,25 @@ realized MPNs and quantities.
 
 ## Current procurement BOM - generated from the schematic (authoritative)
 
-Regenerated 2026-12-10 from `hw/kicad/bfdac_analog.kicad_sch` by `utils/bom_md.py`: 223 line items, 1593 placements. This table governs: where an MPN in the design-history sections below differs, the table is current. Not listed by design: transformers T900-T903 (purchased outside the BOM), bare test pads (no-buy), chassis PSUs PS900/PS901 (no PCB footprint). All parts are machine-placed; prefer tape-and-reel order codes.
+Regenerated 2026-12-16 from `hw/kicad/bfdac_analog.kicad_sch` by `utils/bom_md.py`: 228 line items, 1624 placements. This table governs: where an MPN in the design-history sections below differs, the table is current. Not listed by design: transformers T900-T903 (purchased outside the BOM), bare test pads (no-buy), chassis PSUs PS900/PS901 (no PCB footprint). All parts are machine-placed; prefer tape-and-reel order codes.
 
 | Qty | Refs | Value | MPN | Footprint | DNP |
 |---|---|---|---|---|---|
-| 50 | C58-C65,C68-C75,C105,C106,C118-C125,C128-C135,C165,C166,C697,C698,C797,C798,C902,C7807,C7808,C7812,C7827,C7906,C9021,C9022,C10021,C10022 | 100n | GRM188R71H104KA93D | Capacitor_SMD:C_0603_1608Metric |  |
-| 73 | C101,C161,C170-C177,C483,C484,C488,C489,C740,C741,C750,C751,C760,C761,C803-C806,C810,C811,C840-C842,C901,C903,C940,C941,C950,C951,C960,C961,C1720-C1727,C7721,C7723,C7724,C7731,C7733,C7734,C7741,C7743,C7744,C7751,C7753,C7754,C7761,C7763,C7764,C7841-C7846,C7871-C7876,C7907 | 10u | GRM31CR71E106KA12L | Capacitor_SMD:C_1206_3216Metric |  |
+| 45 | C58-C65,C68-C75,C105,C106,C118-C125,C128-C135,C165,C166,C697,C698,C797,C798,C7807,C7808,C7812,C7827,C7906 | 100n | GRM188R71H104KA93D | Capacitor_SMD:C_0603_1608Metric |  |
+| 71 | C101,C161,C170-C177,C483,C484,C488,C489,C740,C741,C750,C751,C760,C761,C803-C806,C810,C811,C840-C842,C940,C941,C950,C951,C960,C961,C1720-C1727,C7721,C7723,C7724,C7731,C7733,C7734,C7741,C7743,C7744,C7751,C7753,C7754,C7761,C7763,C7764,C7841-C7846,C7871-C7876,C7907 | 10u | GRM31CR71E106KA12L | Capacitor_SMD:C_1206_3216Metric |  |
 | 9 | C102,C104,C162,C164,C763,C843,C963,C7851,C7881 | 4.7u | GRM21BR71E475KA73L | Capacitor_SMD:C_0805_2012Metric |  |
-| 9 | C103,C163,C616-C618,C716-C718,C904 | 1u | R82DC4100DQ60J | Capacitor_THT:C_Rect_L7.2mm_W5.0mm_P5.00mm |  |
+| 8 | C103,C163,C616-C618,C716-C718 | 1u | R82DC4100DQ60J | Capacitor_THT:C_Rect_L7.2mm_W5.0mm_P5.00mm |  |
 | 4 | C151,C152,C211,C212 | 22n | GRM2165C1H223JA01D | Capacitor_SMD:C_0805_2012Metric |  |
-| 4 | C153,C154,C213,C214 | 2.2n | GRM1885C1H222JA01D | Capacitor_SMD:C_0603_1608Metric |  |
-| 37 | C155,C156,C215,C216,C520-C529,C565,C620-C629,C665,C744,C754,C764,C844,C944,C954,C964,C1710,C1712,C7852,C7882 | 1n | GRM1885C1H102JA01D | Capacitor_SMD:C_0603_1608Metric |  |
 | 4 | C201,C202,C261,C262 | 3.9n | GCM1885C2A392GE02D | Capacitor_SMD:C_0603_1608Metric |  |
+| 44 | C230,C232,C290,C292,C666-C673,C743,C753,C766-C773,C818,C943,C953,C7813-C7816,C7818,C7819,C7821,C7822,C7828-C7831,C7833,C7834,C7836,C7837,C7848,C7878,C7905 | 10u | CL32B106KBJNNNE | Capacitor_SMD:C_1210_3225Metric |  |
+| 4 | C231,C233,C291,C293 | 100n | GRM1885C1H104JA01D | Capacitor_SMD:C_0603_1608Metric |  |
 | 165 | C301-C304,C321-C329,C360-C367,C370-C378,C400-C410,C420-C430,C440-C450,C460-C470,C501-C516,C560-C564,C631,C660-C664,C852,C856-C858,C861,C863-C872,C883,C1301-C1316,C1711,C1713,C2301-C2316,C7706,C7716,C7722,C7725,C7732,C7735,C7742,C7745,C7752,C7755,C7762,C7765,C7904,C7908 | 100n | GRM188R71C104KA01D | Capacitor_SMD:C_0603_1608Metric |  |
 | 1 | C320 | 10u | GRM21BR61A106KE19L | Capacitor_SMD:C_0805_2012Metric |  |
 | 4 | C391,C392,C491,C492 | 2.7n | GRM1885C1H272GA01D | Capacitor_SMD:C_0603_1608Metric |  |
-| 4 | C393,C394,C493,C494 | 560p | GRM1885C1H561GA01D | Capacitor_SMD:C_0603_1608Metric |  |
-| 4 | C395,C396,C495,C496 | 120p | GRM1885C1H121GA01D | Capacitor_SMD:C_0603_1608Metric |  |
+| 4 | C393,C394,C493,C494 | 680p | GRM1885C1H681GA01D | Capacitor_SMD:C_0603_1608Metric |  |
 | 19 | C480-C482,C485-C487,C518,C519,C632,C633,C812-C815,C853-C855,C876,C877 | 1u | GRM188R61E105KA12D | Capacitor_SMD:C_0603_1608Metric |  |
+| 33 | C520-C529,C565,C620-C629,C665,C744,C754,C764,C844,C944,C954,C964,C1710,C1712,C7852,C7882 | 1n | GRM1885C1H102JA01D | Capacitor_SMD:C_0603_1608Metric |  |
 | 4 | C604-C607 | 220p | GRM1885C2A221FA01D | Capacitor_SMD:C_0603_1608Metric |  |
-| 40 | C666-C673,C743,C753,C766-C773,C818,C943,C953,C7813-C7816,C7818,C7819,C7821,C7822,C7828-C7831,C7833,C7834,C7836,C7837,C7848,C7878,C7905 | 10u | CL32B106KBJNNNE | Capacitor_SMD:C_1210_3225Metric |  |
 | 6 | C742,C752,C762,C942,C952,C962 | 100u | A768KE107M1VLAS036 | Capacitor_SMD:CP_Elec_8x6.7 |  |
 | 6 | C801,C802,C7820,C7823,C7835,C7838 | 220u | A786MW227M1HLAS011 | Capacitor_SMD:CP_Elec_10x10.5 |  |
 | 7 | C816,C7726,C7736,C7746,C7756,C7766,C7909 | 10n | GRM1885C1H103JA01D | Capacitor_SMD:C_0603_1608Metric |  |
@@ -48,6 +47,8 @@ Regenerated 2026-12-10 from `hw/kicad/bfdac_analog.kicad_sch` by `utils/bom_md.p
 | 2 | C7817,C7832 | 1n | GRM1885C1H102JA01D | Capacitor_SMD:C_0603_1608Metric | DNP |
 | 4 | C9580-C9583 | 100n | B32922C3104K000 | Capacitor_THT:C_Rect_L18.0mm_W5.0mm_P15.00mm_FKS3_FKP3 | DNP |
 | 1 | CX901 | 100n-X2 | B32922C3104K000 | Capacitor_THT:C_Rect_L18.0mm_W5.0mm_P15.00mm_FKS3_FKP3 |  |
+| 2 | D230,D290 | LM4040-2.5 | LM4040AIM3-2.5/NOPB | Package_TO_SOT_SMD:SOT-23 |  |
+| 2 | D231,D291 | LM4040-5.0 | LM4040AIM3-5.0/NOPB | Package_TO_SOT_SMD:SOT-23 |  |
 | 5 | D501-D505 | GREEN | APT1608SGC | LED_SMD:LED_0603_1608Metric |  |
 | 4 | D514,D517,D614,D617 | BAT54 | BAT54,215 | Package_TO_SOT_SMD:SOT-23 |  |
 | 8 | D810-D813,D818-D821 | S1J | S1J-13-F | Diode_SMD:D_SMA |  |
@@ -114,24 +115,31 @@ Regenerated 2026-12-10 from `hw/kicad/bfdac_analog.kicad_sch` by `utils/bom_md.p
 | 4 | L7803-L7806 | 10u | SRR1260-100M | Inductor_SMD:L_Bourns_SRR1260 |  |
 | 1 | PS900 | PSU-12V | LRS-200-12 |  |  |
 | 1 | PS901 | PSU-3V3 | RS-50-3.3 |  |  |
+| 8 | Q230-Q233,Q290-Q293 | BCP56-16 | BCP56-16,115 | Package_TO_SOT_SMD:SOT-223 |  |
+| 8 | Q242-Q245,Q302-Q305 | BCP56-16 | BCP56-16,115 | Package_TO_SOT_SMD:SOT-223 | DNP |
 | 7 | Q501-Q505,Q9000,Q9001 | MMBT3904 | MMBT3904LT1G | Package_TO_SOT_SMD:SOT-23 |  |
 | 6 | Q920-Q923,Q925,Q926 | AO3400A | AO3400A | Package_TO_SOT_SMD:SOT-23 |  |
 | 8 | Q950-Q957 | STP65N045M9 | STP65N045M9 | Package_TO_SOT_THT:TO-220-3_Vertical |  |
 | 37 | R101-R104,R161-R164,R527,R529,R535,R539,R541,R543,R561,R563,R569,R571,R573,R575,R752,R762,R772,R842,R952,R962,R972,R7722,R7727,R7732,R7737,R7742,R7833,R7835,R7863,R7865,R7903 | 10k | RG1608N-1002-W-T1 | Resistor_SMD:R_0603_1608Metric |  |
 | 20 | R105,R106,R165,R166,R203-R206,R263-R266,R380-R383,R480-R483 | 10 | RNCF0603AKT10R0 | Resistor_SMD:R_0603_1608Metric |  |
 | 24 | R111,R112,R171,R172,R7771-R7774,R7781-R7784,R7891-R7898,R7941-R7944 | 22 | TNPW060322R0FEEA | Resistor_SMD:R_0603_1608Metric |  |
-| 4 | R113,R114,R173,R174 | 15 | TNPW060315R0FEEA | Resistor_SMD:R_0603_1608Metric |  |
 | 4 | R201,R202,R261,R262 | 137 | RG3216N-1370-W-T1 | Resistor_SMD:R_1206_3216Metric |  |
+| 2 | R230,R290 | 5.49k | ERA-8AEB5491V | Resistor_SMD:R_1206_3216Metric |  |
+| 2 | R231,R291 | 4.99k | ERA-8AEB4991V | Resistor_SMD:R_1206_3216Metric |  |
+| 8 | R232,R233,R236,R237,R292,R293,R296,R297 | 100 | TNPW0603100RFEEA | Resistor_SMD:R_0603_1608Metric |  |
+| 4 | R234,R238,R294,R298 | 39.2 | RQ73C2A39R2BTD | Resistor_SMD:R_0805_2012Metric |  |
+| 8 | R246,R247,R250,R251,R306,R307,R310,R311 | 100 | TNPW0603100RFEEA | Resistor_SMD:R_0603_1608Metric | DNP |
+| 4 | R248,R252,R308,R312 | 71.5 | RQ73C1J71R5BTD | Resistor_SMD:R_0603_1608Metric | DNP |
 | 41 | R301,R302,R306,R310,R311,R326,R350,R360,R361,R400-R415,R600-R615 | 33 | CRCW060333R0FKEA | Resistor_SMD:R_0603_1608Metric |  |
 | 24 | R303,R307,R320-R325,R351,R552-R557,R586-R591,R626,R859,R1701 | 10k | CRCW060310K0FKEA | Resistor_SMD:R_0603_1608Metric |  |
 | 1 | R304 | 100 | CRCW0603100RFKEA | Resistor_SMD:R_0603_1608Metric |  |
 | 1 | R305 | 120 | CRCW0603120RFKEA | Resistor_SMD:R_0603_1608Metric |  |
-| 16 | R327-R329,R470-R475,R688,R689,R788,R789,R845-R847 | 1.00k | TNPW06031K00FEEA | Resistor_SMD:R_0603_1608Metric |  |
+| 20 | R327-R329,R470-R475,R688,R689,R691,R692,R788,R789,R791,R792,R845-R847 | 1.00k | TNPW06031K00FEEA | Resistor_SMD:R_0603_1608Metric |  |
 | 8 | R391,R392,R395,R396,R491,R492,R495,R496 | 560 | ERA-8APB561V | Resistor_SMD:R_1206_3216Metric |  |
 | 4 | R393,R394,R493,R494 | 210 | RN73C2A210RBTDF | Resistor_SMD:R_0805_2012Metric |  |
 | 10 | R510-R514,R851,R852,R854,R860,R864 | 4.7k | CRCW06034K70FKEA | Resistor_SMD:R_0603_1608Metric |  |
 | 5 | R520-R524 | 470 | CRCW0603470RFKEA | Resistor_SMD:R_0603_1608Metric |  |
-| 5 | R526,R542,R560,R862,R902 | 49.9k | RG1608N-4992-W-T1 | Resistor_SMD:R_0603_1608Metric |  |
+| 4 | R526,R542,R560,R862 | 49.9k | RG1608N-4992-W-T1 | Resistor_SMD:R_0603_1608Metric |  |
 | 22 | R528,R534,R538,R540,R562,R568,R570,R572,R574,R616,R617,R621,R622,R716,R717,R721,R722,R863,R1703,R1713,R7806,R7811 | 100k | RG1608N-1003-W-T1 | Resistor_SMD:R_0603_1608Metric |  |
 | 16 | R530-R533,R536,R537,R544,R545,R564-R567,R576-R579 | 20k | RG1608N-2002-W-T1 | Resistor_SMD:R_0603_1608Metric |  |
 | 16 | R558,R559,R592,R816-R819,R821,R823,R827,R831,R835,R9100,R9102,R9110,R9113 | 10k | TNPW060310K0FEEA | Resistor_SMD:R_0603_1608Metric |  |
@@ -162,7 +170,6 @@ Regenerated 2026-12-10 from `hw/kicad/bfdac_analog.kicad_sch` by `utils/bom_md.p
 | 1 | R861 | 0R | CRCW06030000Z0EA | Resistor_SMD:R_0603_1608Metric |  |
 | 2 | R870,R871 | 470R | CRCW0603470RFKEA | Resistor_SMD:R_0603_1608Metric |  |
 | 1 | R900 | 22R-10W | TWW10J22RE | bfdac:R_Ohmite_TWW_P5.0-7.5mm |  |
-| 1 | R901 | 10 | TNPW060310R0FEEA | Resistor_SMD:R_0603_1608Metric |  |
 | 2 | R1702,R1712 | 162k | RG1608N-1623-W-T1 | Resistor_SMD:R_0603_1608Metric |  |
 | 2 | R7701,R7702 | 1k | RNCP1206FTD1K00 | Resistor_SMD:R_1206_3216Metric |  |
 | 2 | R7711,R7712 | 0.47 | CSRN2512FKR470 | Resistor_SMD:R_2512_6332Metric |  |
@@ -198,7 +205,7 @@ Regenerated 2026-12-10 from `hw/kicad/bfdac_analog.kicad_sch` by `utils/bom_md.p
 | 1 | T902 | XFMR-18V | PURCHASED OUTSIDE BOM: RN-2x18V1.0A-TAP | bfdac:XFMR_Rcore_TP4S_TBD |  |
 | 1 | T903 | XFMR-9VAC | PURCHASED OUTSIDE BOM: RN10-2x9V0.83A-TAP | bfdac:XFMR_Rcore_TP4S_TBD |  |
 | 10 | U101,U161,U201,U202,U261,U262,U391,U392,U491,U492 | OPA1612 | OPA1612AIDRGR | bfdac:TI_OPA1612_DRG_WSON-8_3x3mm_P0.5mm_EP1.2x2.0mm |  |
-| 8 | U203,U204,U263,U264,U393,U394,U493,U494 | BUF634A | BUF634AIDDAR | bfdac:TI_BUF634A_DDA_HSOIC-8_P1.27mm_EP2.95x4.9mm |  |
+| 8 | U203,U204,U263,U264,U393,U394,U493,U494 | BUF634A | BUF634AIDRBR | bfdac:TI_BUF634A_DRB_VSON-8_3x3mm_P0.65mm_EP1.5x1.75mm |  |
 | 2 | U301,U817 | SN74LVC1G04 | SN74LVC1G04DBVR | Package_TO_SOT_SMD:SOT-23-5 |  |
 | 6 | U302-U305,U330,U331 | LMK1C1108 | LMK1C1108PWR | Package_SO:TSSOP-16_4.4x5mm_P0.65mm |  |
 | 1 | U312 | SN74LVC1G125 | SN74LVC1G125DBVR | Package_TO_SOT_SMD:SOT-23-5 |  |
@@ -216,7 +223,6 @@ Regenerated 2026-12-10 from `hw/kicad/bfdac_analog.kicad_sch` by `utils/bom_md.p
 | 1 | U601 | ULN2003V12 | ULN2003V12DR | Package_SO:SOIC-16_3.9x9.9mm_P1.27mm |  |
 | 1 | U602 | SN74LVC1G11 | SN74LVC1G11DBVR | Package_TO_SOT_SMD:SOT-23-6 |  |
 | 2 | U616,U716 | ADA4522-2 | ADA4522-2ARZ | Package_SO:SOIC-8_3.9x4.9mm_P1.27mm |  |
-| 2 | U702,U902 | OPA1656 | OPA1656ID | Package_SO:SOIC-8_3.9x4.9mm_P1.27mm |  |
 | 8 | U710,U910,U7807-U7812 | LT3094 | LT3094EMSE#PBF | Package_SO:MSOP-12-1EP_3x4.039mm_P0.65mm_EP1.651x2.845mm_ThermalVias |  |
 | 1 | U810 | LM393A | LM393ADR | Package_SO:SOIC-8_3.9x4.9mm_P1.27mm |  |
 | 2 | U812,U813 | TLV431A | TLV431AIDBZR | Package_TO_SOT_SMD:SOT-23 |  |
@@ -230,7 +236,6 @@ Regenerated 2026-12-10 from `hw/kicad/bfdac_analog.kicad_sch` by `utils/bom_md.p
 | 1 | U855 | TPS628502 | TPS628502DRLR | Package_TO_SOT_SMD:SOT-583-8 |  |
 | 3 | U856,U1701,U1702 | TPS389001 | TPS389001DSET | Package_SON:WSON-6_1.5x1.5mm_P0.5mm |  |
 | 1 | U857 | TS3USB30E | TS3USB30EDGSR | Package_SO:MSOP-10_3x3mm_P0.5mm |  |
-| 1 | U901 | REF7050 | REF7050QFKHT | Package_LCC:Analog_LCC-8_5x5mm_P1.27mm |  |
 | 4 | U950-U953 | VOM1271 | VOM1271T | Package_SO:SOP-4_3.8x4.1mm_P2.54mm |  |
 | 32 | U1301-U1316,U2301-U2316 | SN74LVC374A | SN74LVC374ARGYR | Package_DFN_QFN:Texas_RGY_R-PVQFN-N20_EP2.05x3.05mm |  |
 | 64 | U1401-U1432,U2401-U2432 | SN74LVC2G04 | SN74LVC2G04DRLR | Package_TO_SOT_SMD:SOT-563 |  |
@@ -320,7 +325,7 @@ is not in this project.
 | 2 | Unit cell array | Fig. 2 | **RESCELL 2026-12-14 (team-approved)** — 2× D-FF per cell (same-pkg 374A pair, Q_m leg via SN74LVC2G04 inverter) + 2× RG1608P-222-B-T5 2.2k; DMMT5551/THAT300 steering struck |
 | 2a | Data moat | Fig. 2a | **RESCELL 2026-12-14** — 11× ISO6760FDWR per channel (64 sel + UNMUTE_EN + spare) on the GND_FPGA | analog barrier; 16× SN74AXC8T245 struck |
 | 3 | Per-rail output stage | Fig. 3 | values locked, MPNs TBD |
-| 4 | I/V converter | Fig. 4 | OPA1612AIDRGR DRG WSON-8; BUF634AIDDAR DDA HSOIC-8 PowerPAD |
+| 4 | I/V converter | Fig. 4 | OPA1612AIDRGR DRG WSON-8; BUF634AIDRBR DRB VSON-8 exposed pad |
 | 5 | Reconstruction filter | Fig. 4b | values locked, coils custom |
 | 6 | Line V-stage | Fig. 4c | shares §8 MPNs |
 | 7 | Output routing & relays | Fig. 4d | K4 = Omron G6K-2F-Y **DC3** on dedicated `V33RLY` LDO (2026-10-10), drawn |
@@ -590,9 +595,9 @@ rows are gone (superseded R80/R91). Discrete MPNs: Si1553CDL-T1-GE3 (replaced ob
 | C_col | RTZ slam absorber — **RELOCATED 2026-11-28 to cascode drain node `cas_p/m`** (RTZ π-filter, `docs/OPA161X_MITIGATION_REPORT`) | 1 | 4 | **22 nF C0G** 50 V 0805, Murata GRM2165C1H223JA01D (`gen_kicad`; 15 nF → 22 nF with the 2929SQ retune 2026-12-15) | shunts the RTZ step upstream of the summing node; was 12 nF directly on `col` |
 | L_iso | cas→col isolation inductor (π-filter series leg) | 1 | 4 | **500 nH true air-core 14×7.5 mm**, Coilcraft 2929SQ-501GEC ±2 % (`gen_kicad`; replaces LQW2BASR68J00L 0805 — its 2.2 Ω max DCR carried a real 20 Hz copper-TCR HD3 risk, ~6 mV DCR diff offset, and −0.5 dB FS droop; user ruling 2026-12-15) | true air core — no hysteresis THD; DCR 16.5 mΩ max kills the thermal-modulation term; 4.3 A rated; SRF 490 MHz. LAYOUT: unshielded air-core spring — mount L_p/L_m 90° orthogonal, ≥ 10 mm apart, keep clear of PSU magnetics / clock loops |
 | R_damp | L_iso parallel damper | 1 | 4 | **22 Ω 0603**, Vishay TNPW060322R0FEEA 0.1 % 25 ppm (`gen_kicad`; 27 → 22 Ω with the 2929SQ retune 2026-12-15) | damps the cas·col tank at 6.144 MHz (|Z| ≈ 16 Ω at 500 nH); AC-only current |
-| C_col2 | Summing-node cap (π-filter output pole) | 1 | 4 | **2.2 nF C0G** 50 V 0603, Murata GRM1885C1H222JA01D (`gen_kicad`) | restores HF noise gain NG ≈ 1.6 → f_u ≈ 15 MHz (was NG = 10.2 → 3.9 MHz < 6.144 MHz) |
-| R_snub | Summing-node snubber R | 1 | 4 | **15 Ω 0603**, Vishay TNPW060315R0FEEA (`gen_kicad`) | 15 Ω + 1 nF series branch to GND damps residual HF tank (d5: col ripple 63 → 5.9 mV) |
-| C_snub | Summing-node snubber C | 1 | 4 | **1 nF C0G** 50 V 0603, Murata GRM1885C1H102JA01D (`gen_kicad`) | blocks DC/audio — the damper is audio-invisible |
+| C_col2 | **DELETED 2026-12-15** — Option 1D: un-isolated shunt C on `col_p/m` resonates with BUF634A inductive Z_out (~49 nH) through C_f; TI-silicon Tian PM was −16.9° unstable → +75.5° after removal (`.windsurf/rules/part-selection.md` stability rule) | 0 | 0 | **2.2 nF C0G** 50 V 0603, Murata GRM1885C1H222JA01D (`gen_kicad`) | restores HF noise gain NG ≈ 1.6 → f_u ≈ 15 MHz (was NG = 10.2 → 3.9 MHz < 6.144 MHz) |
+| R_snub | **DELETED 2026-12-15** with C_col2 (Option 1D) | 0 | 0 | **15 Ω 0603**, Vishay TNPW060315R0FEEA (`gen_kicad`) | 15 Ω + 1 nF series branch to GND damps residual HF tank (d5: col ripple 63 → 5.9 mV) |
+| C_snub | **DELETED 2026-12-15** with C_col2 (Option 1D) | 0 | 0 | **1 nF C0G** 50 V 0603, Murata GRM1885C1H102JA01D (`gen_kicad`) | blocks DC/audio — the damper is audio-invisible |
 
 Cell-array shared parts (per channel): R_bias 100 Ω + C_q4 220 µF on q4_base
 (1.25 V ref → THAT300 tail bases), see §2.
@@ -609,7 +614,7 @@ R_off from the filtered +15F rail carries the cascode DC plus V_VG/R_f.
 | Ref | Role | Qty/rail | Qty/unit | Part / value | Notes |
 |---|---|---|---|---|---|
 | U_iv | Front amp | 1 | 4 | **OPA1612AIDRGR** (DRG WSON-8 3 x 3 mm, thermal pad to V-) (single; dual footprint reserved for NPAR=2 fallback if bench FF jitter > 0.7 ps) | +in = V_VG 4.0 V ref; e_n sees R_off‖R_f (noise gain 2.4–4) |
-| U_buf | Output buffer in the loop | 1 | 4 | **BUF634AIDDAR** (DDA HSOIC-8 PowerPAD, exposed pad to V-; 13 x 0.254 mm thermal vias per TI Figure 11-1) | C_f MUST hang on the buffer output (Cf from the op-amp output lets BUF634A i_n reach the output, +36 nV) |
+| U_buf | Output buffer in the loop | 1 | 4 | **BUF634AIDRBR** (DRB VSON-8 3 x 3 mm, exposed pad to V-; 2x2 0.2 mm thermal vias — switched from DDA HSOIC-8 2026-12-16 for class-A bias thermals) | C_f MUST hang on the buffer output (Cf from the op-amp output lets BUF634A i_n reach the output, +36 nV) |
 | R_f | Feedback | 1 | 4 | **270 Ω 0.1%** thin film | — |
 | C_f | Feedback | 1 | 4 | **1.3 nF C0G** (‖ R_f, 450 kHz) | = the old 28 Ω‖12 nF pole |
 | R_off | DC injection from +15F | 1 | 4 | **p == m: 124.75 Ω SYMMETRIC** — **RE-RULED 2026-12-02 (user): 4 × 499 Ω (E96) = 124.75 in parallel, TE RA73 0603 — aluminium-nitride substrate, 0.5 W @ 70 °C, 0.1 %, 25 ppm, 75 V: RA73F1J499RBTD (user-verified stocked at DigiKey 2026-12-02).** The 134/116 asymmetry existed only to absorb dump-rest's 25%-duty all-cells-to-bus_m sink (+12 mA); split-midscale rest (0x22[1]=1, shipped default) steers 32 cells to each bus during OFF → symmetric +6 mA per bus → the ctl trim became a self-inflicted ~±1.6 V output offset risk. ~88 mA per string → 22 mA / 0.24 W per leg = 48 %. **LAYOUT RULE: RA73 rating is "dependent on component mounting" — enlarged copper/thermal pads per the datasheet, in the items 13/14 chassis-coupled heat zone.** Residual ~0.5-cell midcode offset (idle centers at 32.4, not 32) ≈ 0.4 mA × 270 ≈ 0.1 V output offset → digital DC trim | sized for the rest-mode mean code — symmetric sink means symmetric pull-up. With 0.1 % / 25 ppm: cal-time offset ≈ 22 mV and ≈ 22 mV drift over ~40 K self-heat — inside the digital DC trim, no temperature re-trim needed (item 14). Thin film mandatory: noise gain × 3.2 into the summing node, 11 V DC across the part |
@@ -803,7 +808,7 @@ channel (+15F and −15F identical).
 | C9a | Bulk | 1 | 4 | 10 µF | at +15F node |
 | C9b | HF | 1 | 4 | 100 nF, 0.01 Ω ESR | — |
 | U9x | ±15 V LDO rails, VEE15, V_ROFF (+15F LDO), **VP10** (+10 V pre-reg for U906/U908) | — | — | **power sheet — item 17(d)**; V_ROFF = LT3045-class 10 nV/√Hz LDO from the +17 pre-reg + the R9a/L9a/FB9/C9 filter above | the refs sheet consumes these via PWR_FLAG inputs only (KiCad `refs.kicad_sch`, rails table) |
-| — | **Reference ladder — REALISED 2026-10-06** (`utils/gen_kicad.py` REFS_PARTS / refs sheet, xcheck PASS, ERC clean): one **REF7050** → R902 4.99 k + C904 **10 µF film** (3.2 Hz) → U902A **OPA1656** FET buffer = `REF5F` → dividers → buffers / servos | 1 chain | **1 per board** (ONE REF7050; the R channel's REF5 comes from the same part — derived req. 6) | REF7050QFKHT (LCCC-8, 2 ppm/°C, 0.23 ppm p-p, 55 nV/√Hz, 10 mA), VIN from P15A via 10 Ω/10 µF; film C (WIMA MKS2 10 µF 50 V) chosen over UKL/X7R: no leakage-vs-temperature ratio error, no class-II piezo on the master node; FET buffer so 5 k source × I_b < 0.01 % | Divider set-point errors are static E96 residues inside the 17(i) columns: V_VG +0.08 %, VREF −0.15 %, VFR −0.14 %, VCM −0.10 %, VE1 +0.14 %, CASB2 tap +0.07 %, PADB −0.2 %. Dividers from `REF5F`: **RG1608P 0.1 % 25 ppm** discretes for V_VG (2.49 k/10.0 k), CASB2 tap (4.02 k/6.04 k), PADB tap (2.87 k/7.15 k); **Vishay ACAS 0612 AT** matched arrays (ratio 0.05 %, 5 ppm/K tracking; 2 of 4 elements used, 2 NC) for VFR (1.18 k/634 — low-Z after sim), VCM (7.32 k/2.69 k), VREF (15.0 k/4.99 k), VE1 gain (4.42 k/10.0 k). **VERIFY** ACAS ordering-code format and MKS2 MPN before purchase |
+| — | **Reference ladder — STRUCK 2026-12-16** (was REALISED 2026-10-06): REF5/REF5F had zero consumers after the rescell pivot (netlist audit) — U901 REF7050 + R901/C901/C902 + C903 + R902/C904 + U902A OPA1656 buffer + U902B spare all removed; **every consumer listed in this row is also struck** (V_VG/VREF/VFR/VCM/VE1/CASB2/PADB chains died with the cascode plant; bias moved to IV sheet Block 5 off VREF_DAC). Kept for record: one **REF7050** → R902 4.99 k + C904 **10 µF film** (3.2 Hz) → U902A **OPA1656** FET buffer = `REF5F` → dividers → buffers / servos | 1 chain | **1 per board** (ONE REF7050; the R channel's REF5 comes from the same part — derived req. 6) | REF7050QFKHT (LCCC-8, 2 ppm/°C, 0.23 ppm p-p, 55 nV/√Hz, 10 mA), VIN from P15A via 10 Ω/10 µF; film C (WIMA MKS2 10 µF 50 V) chosen over UKL/X7R: no leakage-vs-temperature ratio error, no class-II piezo on the master node; FET buffer so 5 k source × I_b < 0.01 % | Divider set-point errors are static E96 residues inside the 17(i) columns: V_VG +0.08 %, VREF −0.15 %, VFR −0.14 %, VCM −0.10 %, VE1 +0.14 %, CASB2 tap +0.07 %, PADB −0.2 %. Dividers from `REF5F`: **RG1608P 0.1 % 25 ppm** discretes for V_VG (2.49 k/10.0 k), CASB2 tap (4.02 k/6.04 k), PADB tap (2.87 k/7.15 k); **Vishay ACAS 0612 AT** matched arrays (ratio 0.05 %, 5 ppm/K tracking; 2 of 4 elements used, 2 NC) for VFR (1.18 k/634 — low-Z after sim), VCM (7.32 k/2.69 k), VREF (15.0 k/4.99 k), VE1 gain (4.42 k/10.0 k). **VERIFY** ACAS ordering-code format and MKS2 MPN before purchase |
 | U903 | **V_VG 4.000 V** + **VREF 1.250 V** buffers | 1 dual | 2 | OPA1612AIDRGR (DRG WSON-8, EP to V-), unity, 10 Ω + 47 µF KEMET A768EB476M1VLAE042 polymer + 1 µF C0G at each node | V_VG noise: divider 2 k‖ → 5.8 nV + 1.1 nV amp + 2.9×0.8 nV from REF5F ≈ 6.6 nV/√Hz ≤ 10 ✓; VREF: divider ≈ 5.6 nV + 1.1 nV amp + 0.25×0.8 nV ≈ 5.7 nV/√Hz ≤ 10 ✓ |
 | U904A, Q901 | **VFR 1.75 V sink** (absorbs the 150 mA replica current) | 1 + 1 | 2 | OPA1612AIDRGR (DRG WSON-8) A PI error amp (**vfr on +in**, ref on −in via 1 k, 1 µF film + 100 Ω from the output) → 100 Ω → BCP56-16 (SOT-223) collector on VFR, 2.2 Ω emitter → GND; **D903 BAT54 from the op-amp output to GND** (output cannot go below −0.4 V → Q901 V_EB(rev) ≤ 0.4 V vs 5 V abs-max, and the PI cap cannot wind up); 100 µF KEMET A768KE107M1VLAS036 polymer + 1 µF C0G; divider **1.18 k/634** (ACAS) | P = 1.4 V × 150 mA = **0.21 W** in Q901 (wall zone, 17) — the one real power device on the sheet, hence SOT-223. **SIM 2026-10-07 (`utils/refs_loop.py` vfr, Nexperia BCP56-16 + BAT54 models, OPA1612 I_sc modelled): f_c 480 Hz, PM 96°, T(1 Hz) 74 dB; 5.5 nV/√Hz @ 10 Hz (first draft with the 11.8 k/6.34 k tap and 10 k/100 n PI gave 28 nV — i_n × 14 k — hence the low-Z tap); realistic start-up (ref and current together) max 1.748 V, no overshoot; STRESS (current 40 ms late) peaks 2.6 V for ~10 ms then settles ±0.1 % 15 ms later; op-amp/base min −0.41 V in both, clamp current 35 mA.** First draft had the sink polarity inverted (vfr on −in) — caught by the sim |
 | U904B, Q903/Q904/Q905 | **VCM 1.345 V** bidirectional class-A buffer (±24 mA RTZ-edge current) | 1 + 3 | 2 | OPA1612AIDRGR (DRG WSON-8) B error amp → 47 Ω → V_be multiplier (BC847B, 1.43 k/1.0 k, 470 Ω pull-up from **+3V3A**) → **BC817-40 up / BC807-40 down (SOT-23)**, 2.2 Ω emitters → 2.2 Ω → VCM node (10 µF + 100 µF KEMET A768KE107M1VLAS036 polymer); feedback from the VCM node | **SIM 2026-10-07 (refs_loop vcm, Nexperia models, 3.3 V rail): f_c 373 kHz, PM 160°, T(1 kHz) 81 dB; |Z_out| 4.6 µΩ / 0.11 mΩ / 1.1 mΩ / 12 mΩ / 21 mΩ @ 10 / 1 k / 10 k / 100 k / 1 MHz; 5.8 nV/√Hz; 23 mA × 50 ns RTZ pulses → +0.07 / −0.33 mV; I(Q903)/I(Q904) 41/65 mA with the 23.7 mA load sunk (class A held, I(Q904) min 64 mA); P(Q903) 0.079 W, P(Q904) 0.075 W.** 2026-10-07 ruling (user: "why such a large transistor?"): the pair only needs to source/sink ±24 mA around ~40 mA I_q — the SOT-223 parts were sized for 5 V × 40 mA = 0.2 W each; dropping the rail to 3.3 V halves that, so SOT-23 (≈ 0.25 W rated, θ_JA 250 K/W → +20 °C) is sufficient. Q905 thermally coupled to Q903/Q904. Replaces the 2026-09-26 "OPA1678 from the FF 3.3 V LDO" sketch (that rail is the noisy FF rail; VCM is now on the common REF5F chain) |

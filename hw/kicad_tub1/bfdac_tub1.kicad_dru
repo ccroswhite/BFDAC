@@ -1,0 +1,9 @@
+(version 1)
+(rule "small drills"
+  (constraint hole_size (min 0.2mm)))
+(rule "usb-c fine pitch"
+  (constraint clearance (min 0.1mm))
+  (condition "A.memberOfFootprint('J852') && B.memberOfFootprint('J852')"))
+(rule "fine-pitch pkgs"
+  (constraint clearance (min 0.12mm))
+  (condition "A.memberOfFootprint('U851') || A.memberOfFootprint('U816') || A.memberOfFootprint('U857')"))

@@ -63,7 +63,8 @@ def pin_order(e):
     t = e["type"]
     if t == "X":
         return e.get("pins", [])
-    return {"R": ["1", "2"], "C": ["1", "2"], "L": ["1", "2"], "Q": ["C", "B", "E"], "M": ["D", "G", "S"]}[t]
+    return {"R": ["1", "2"], "C": ["1", "2"], "L": ["1", "2"], "V": ["1", "2"], "I": ["1", "2"],
+            "D": ["1", "2"], "Q": ["C", "B", "E"], "M": ["D", "G", "S"]}[t]
 
 def main():
     ref = json.load(open(os.path.join(ROOT, "hw", "ref_netlist.json")))
@@ -114,7 +115,7 @@ def main():
     values = {c.get("ref"): c.findtext("value") for c in xml.find("components")}
     for ch, offset in (("L", 0), ("R", -200)):
         for side, tp_num, r_num, gnd_num, out_num in (
-                ("P", 987, 688, 992, 985), ("M", 988, 689, 993, 986)):
+                ("P", 988, 688, 994, 986), ("M", 989, 689, 995, 987)):
             tp_ref, gnd_ref, out_ref = ("TP%d" % (n + offset) for n in (tp_num, gnd_num, out_num))
             r_ref = "R%d" % (r_num + (100 if ch == "R" else 0))
             expected_stub = frozenset(((tp_ref, "1"), (r_ref, "2")))

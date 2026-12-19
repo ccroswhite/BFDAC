@@ -64,6 +64,13 @@ dfx_runtime.txt
 *.kicad_pro-bak
 ~*.lck
 /hw/kicad/*-backups/
+/hw/kicad_tub1/backups/
+/hw/kicad_tub1_hand/backups/
+/hw/kicad_tub1_hand/tub1_hand.kicad_pcb-*.kicad_pcb
+/hw/kicad_tub1_hand/tub1_hand.kicad_pcb-*.kicad_pro
+/hw/kicad_tub1/bfdac_tub1_render.svg
+/hw/kicad_tub1/placement*.png
+/hw/kicad_tub1_hand/.history/
 /hw/kicad/svg/
 /hw/kicad/*.pdf
 /hw/kicad/*.xml

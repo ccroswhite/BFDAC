@@ -7264,3 +7264,35 @@ Perturbation A/B series on the `131gk2t` deck (169-term kernel calibrated, worst
 Findings: every perturbation touching the tail/c_s region either moved HD2 >=8dB or broke the operating point; nothing else did. Idealizing the tail made HD2 *worse* (-107) — the real Q4's finite nonlinear impedance acts as an accidental partial corrector. The residual generator sits at the steering-pair/common-node interface; a real fix needs an active c_s clamp (emitter-follower/regulated tail), which is a topology change.
 
 DECISION (user): park this architecture at its calibrated, documented numbers and run an exploratory pass on alternate cell architectures (switched-resistor hybrid, dCS-class). Current arch remains the live fallback. See docs/ARCH_BASELINE_131g.md.
+
+## 2026-12-16 — Class-A CCS added + schematic synced to BUF634AIDRBR (xcheck PASS)
+
+Rev B analog verification closed, then per-user-ruling the I/V was biased into class A
+(design intent; class-AB measured distortion was already below the -225 dBc floor).
+45.2 mA cascode sinks (BCP56-16 pair + 100R stoppers + 39.2R R_e, per IV_P/M leg) pull to
+N15A; shared LM4040-2.5/-5.0 refs fed P15A->N15A (zero AGND return); Stage-2 24.8 mA
+sinks on OUT_P/M are DNP footprints (71.5R).
+
+Sims on the bias'd deck (ivtran.inc / CLASSA_CCS): .ac S1 43.65 MHz / +74.9 deg /
++24.6 dB (-0.6 deg vs baseline), S2 unchanged; .noise 1.7461 uVrms bit-identical;
+.tran I(V_is1p/m) = +10.6..+80.0 mA strictly unilateral (never crosses 0);
+P15A 2f rail ripple 9.46 -> 2.12 mA (4.5x, P/M cancellation); .four HD2 -245.6 / HD3 -226.0 dBc.
+
+Schematic (gen_kicad -> iv.kicad_sch/iv_r.kicad_sch): BUF634AIDDAR -> **BUF634AIDRBR**
+(new bfdac:TI_BUF634A_DRB_VSON-8_3x3mm_P0.65mm_EP1.5x1.75mm footprint, EP=N15A, 2x2 0.2 mm
+vias; user ruling - 0.86 W S1 needs the pad). OPA1612AIDRGR DRG confirmed already locked.
+CCS parts placed: Q230-233/Q242-245 (BCP56), R230-252, D230/D231 (LM4040), C230-233;
+DNP flag on all Stage-2 sink parts. bom.md + layout-notes.md synced.
+
+Pipeline: bfdac_revb_ac.cir gained the CCS as real Q/V/R/C elements (canonical deck);
+ref_netlist RULES extended; kicad_xcheck pin_order extended for V/D elements.
+**xcheck: 802 endpoints/channel in 313 nets, RESULT: PASS** (was 738/293 pre-CCS).
+
+Part locks (user): BCP56-16,115; TNPW0603100RFEEA 100R; RQ73C2A39R2BTD 39.2R;
+RQ73C1J71R5BTD 71.5R; LM4040AIM3-2.5/-5.0 (0.1%) for V_B_BOT/V_B_CAS. REF7025QFKHT
+evaluated and struck (series ref needs V_B_CAS feed, $15 buys nothing - Vbe dominates).
+BUF634AIDRBR stock flagged thin at DigiKey/Mouser - TI.com direct.
+
+REF7050 chain STRUCK same pass: netlist audit showed REF5/REF5F had zero consumers
+post-rescell - U901 + R901/C901/C902/C903 + R902/C904 + U902 OPA1656 + TP970/971
+all removed from refs sheets and bom; REF5/REF5F out of SHARED_NETS. xcheck re-PASS.

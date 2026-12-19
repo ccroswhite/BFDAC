@@ -1,37 +1,31 @@
 {
- "source_deck": "bfdac_rescell_pi.cir (131grx-derived, pi-filter LOCKED 2026-12-14)",
+ "source_deck": "C:\\Users\\ccros\\Documents\\LTspice\\bfdac_revb_ac.cir",
  "params": {
-  "Ts": "162.7604n",
-  "tc": "{Ts/8}",
-  "vref_nom": "3.300",
-  "vvg_nom": "{vref_nom/2}",
-  "rcell": "2200",
-  "rf_val": "183.0",
-  "cf_val": "1.93n",
-  "rload": "2200",
-  "ccol1": "15n",
-  "liso": "680n",
-  "rdamp": "27",
-  "ccol2": "2.2n",
-  "rsnub": "15",
-  "csnub": "1n",
-  "skew_pm": "20p",
-  "tau_gate": "0.35n",
-  "r_cell": "2200"
+  "Ts": "162.7604n"
  },
  "models": [
-  ".model LVFET VDMOS(Rg=3 Vto=0.6 Rd=0.3 Rs=.75 Rb=.14 Kp=.17 Lambda=.02  Cgdmax=80p Cgdmin=12p Cgs=50p Cjo=50p Is=.04p Ksubthres=.1)",
-  ".model LCFET VDMOS(Rg=3 Vto=0.6 Rd=0.3 Rs=.75 Rb=.14 Kp=.17 Lambda=.02  Cgdmax=8p Cgdmin=1.2p Cgs=5p Cjo=5p Is=.04p Ksubthres=.1)",
-  ".model Q5551 NPN(Is=2.511f Xti=3 Eg=1.11 Vaf=100 Bf=242.6 Ne=1.249  Ise=2.511f Ikf=.3458 Xtb=1.5 Br=3.197 Nc=2 Isc=0 Ikr=0 Rc=1  Cjc=4.883p Mjc=.3047 Vjc=.75 Fc=.5 Cje=5.5p Mje=.3621 Vje=.75  Tr=316.2n Tf=452.9p Itf=.1 Vtf=10 Xtf=2 Rb=10)",
-  ".lib THAT300series.lib",
-  ".model Si1555DL_N VDMOS(Rg=3 Vto=1.1 Rd=200m Rs=150m Rb=250m Kp=2 Cgdmax=.1n Cgdmin=.005n Cgs=.01n Cjo=.01n Is=2p ksubthres=.1 Vds=20 Ron=500m Qg=.8n)",
-  ".model 2SA1036K PNP(Is=60f Bf=194.1 Vaf=31.85 Ikf=1.986 Ise=60f Ne=1.449 Br=8.869 Var=100 Ikr=59.05m Isc=60.1p Nc=1.743 Nk=1.003 Re=110m Rb=1.744 Rc=259.6m Cje=60.61p Mje=520.4m Cjc=21.13p Mjc=404.3m Tf=14.87p Xtf=121.2 Vtf=54.43 Itf=27.78m Tr=102.1n Xtb=1.5 Vceo=32 Icrating=0.5 mfg=Rohm)"
+  ".model LVC_PMOS PMOS(LEVEL=1 VTO=-0.78 KP=145u GAMMA=0.40 PHI=0.70 LAMBDA=0.035  RD=1.8 RS=1.8 CBD=3.2p CBS=3.2p CGSO=0.45p CGDO=0.45p PB=0.85 MJ=0.42)",
+  ".model LVC_NMOS NMOS(LEVEL=1 VTO= 0.72 KP=310u GAMMA=0.38 PHI=0.70 LAMBDA=0.030  RD=1.2 RS=1.2 CBD=2.1p CBS=2.1p CGSO=0.35p CGDO=0.35p PB=0.85 MJ=0.38)",
+  ".model DCLAMP D(IS=1e-14 RS=2)",
+  ".model BCP56 NPN(IS=1e-14 BF=160 VAF=80 CJE=25p CJC=8p TF=1.2n RB=10 RC=0.5 RE=0.1)"
  ],
  "control": [
-  ".options gmin=1e-10 abstol=1e-10 reltol=1e-5 plotwinsize=0",
+  ".func h1(x) { sin(12.9898*x + 1.2345) }",
+  ".func h2(x) { sin(78.2330*x + 4.5678) }",
+  ".func h3(x) { sin(39.3467*x + 2.7183) }",
+  ".ic V(vref_dac)={vref_nom} V(vg_set)={vvg_nom} V(vg_int)={vvg_nom} V(v_vg)={vvg_nom}",
+  ".ic V(vref_v_mid)={vrv_nom} V(vrv_int)={vrv_nom} V(v_ref_v)={vrv_nom}",
+  ".ic V(cas_p)={vvg_nom} V(cas_m)={vvg_nom} V(col_p)={vvg_nom} V(col_m)={vvg_nom}",
+  ".ic V(iv_p)={vvg_nom} V(iv_m)={vvg_nom}",
+  ".ic V(a_p)={vrv_nom} V(a_m)={vrv_nom} V(vsum_p)={vrv_nom} V(vsum_m)={vrv_nom}",
+  ".ic V(out_p)=0 V(out_m)=0 V(xlr_hot)=0 V(xlr_cold)=0",
+  ".ic V(srv_cm_out)={vrv_nom} V(srv_d_out)={vrv_nom}",
+  ".options gmin=1e-11 abstol=1e-13 solver=alt vntol=1e-9 reltol=1e-6 trtol=1 plotwinsize=0 numdgt=15",
   ".temp 45",
-  ".tran 2n 10666.665574u 0",
-  ".save V(diffout) V(nsch)",
+  ".ac dec 200 1 100Meg",
+  ".meas ac gain_20hz   FIND V(xlr_hot,xlr_cold) AT=20",
+  ".meas ac gain_1k     FIND V(xlr_hot,xlr_cold) AT=1000",
+  ".meas ac gain_20k    FIND V(xlr_hot,xlr_cold) AT=20000",
   ".end"
  ],
  "n_cells": 64,
@@ -175,227 +169,1320 @@
   "rails_refs": {
    "hardware": [
     {
-     "name": "V_p15r",
+     "name": "V_vcc",
      "type": "V",
      "nodes": [
-      "vcc15",
+      "vcc",
       "0"
      ],
-     "value": "DC 15"
+     "value": "15.0"
     },
     {
-     "name": "V_n15r",
+     "name": "V_vee",
      "type": "V",
      "nodes": [
-      "vee15",
+      "vee",
       "0"
      ],
-     "value": "DC -15"
+     "value": "-15.0"
     },
     {
-     "name": "V_p8",
+     "name": "V_ref_src",
      "type": "V",
      "nodes": [
-      "vp8",
+      "vref_ideal",
       "0"
      ],
-     "value": "DC 9"
+     "value": "{vref_nom}"
     },
     {
-     "name": "V_vg",
-     "type": "V",
+     "name": "R_vg_hi",
+     "type": "R",
+     "nodes": [
+      "vref_dac",
+      "vg_set"
+     ],
+     "value": "10k"
+    },
+    {
+     "name": "R_vg_lo",
+     "type": "R",
+     "nodes": [
+      "vg_set",
+      "0"
+     ],
+     "value": "10k"
+    },
+    {
+     "name": "C_vg_flt",
+     "type": "C",
+     "nodes": [
+      "vg_set",
+      "0"
+     ],
+     "value": "10u Rser=10m"
+    },
+    {
+     "name": "X101a",
+     "type": "X",
+     "nodes": [
+      "vg_set",
+      "vg_int",
+      "vcc",
+      "vee",
+      "vg_int"
+     ],
+     "value": "OPA1612A",
+     "pins": [
+      "inp",
+      "inm",
+      "vcc",
+      "vee",
+      "opa_o"
+     ]
+    },
+    {
+     "name": "R_vg_out",
+     "type": "R",
+     "nodes": [
+      "vg_int",
+      "v_vg"
+     ],
+     "value": "10"
+    },
+    {
+     "name": "C_vg_out",
+     "type": "C",
      "nodes": [
       "v_vg",
       "0"
      ],
-     "value": "DC {vvg_nom}"
+     "value": "4.7u Rser=15m"
     },
     {
-     "name": "V_vrefdac",
+     "name": "R_rv_hi",
+     "type": "R",
+     "nodes": [
+      "v_vg",
+      "vref_v_mid"
+     ],
+     "value": "10k"
+    },
+    {
+     "name": "R_rv_lo",
+     "type": "R",
+     "nodes": [
+      "vref_v_mid",
+      "0"
+     ],
+     "value": "10k"
+    },
+    {
+     "name": "C_rv_flt",
+     "type": "C",
+     "nodes": [
+      "vref_v_mid",
+      "0"
+     ],
+     "value": "1u Rser=5m"
+    },
+    {
+     "name": "X101b",
+     "type": "X",
+     "nodes": [
+      "vref_v_mid",
+      "vrv_int",
+      "vcc",
+      "vee",
+      "vrv_int"
+     ],
+     "value": "OPA1612A",
+     "pins": [
+      "inp",
+      "inm",
+      "vcc",
+      "vee",
+      "opa_o"
+     ]
+    },
+    {
+     "name": "R_rv_out",
+     "type": "R",
+     "nodes": [
+      "vrv_int",
+      "v_ref_v"
+     ],
+     "value": "10"
+    },
+    {
+     "name": "C_rv_out",
+     "type": "C",
+     "nodes": [
+      "v_ref_v",
+      "0"
+     ],
+     "value": "4.7u Rser=15m"
+    },
+    {
+     "name": "V_rtz",
      "type": "V",
+     "nodes": [
+      "rtz_clk",
+      "0"
+     ],
+     "value": "PULSE(0 1 {tc} 0.2n 0.2n {6*tc - 0.2n} {Ts})"
+    },
+    {
+     "name": "R_vbb_f",
+     "type": "R",
+     "nodes": [
+      "vcc",
+      "vbbot"
+     ],
+     "value": "5.49k"
+    },
+    {
+     "name": "V_vbb",
+     "type": "V",
+     "nodes": [
+      "vbbot",
+      "vee"
+     ],
+     "value": "2.500 ; LM4040DIM3-2.5 shunt (K=vbbot, A=vee)"
+    },
+    {
+     "name": "C_vbb_b",
+     "type": "C",
+     "nodes": [
+      "vbbot",
+      "vee"
+     ],
+     "value": "10u"
+    },
+    {
+     "name": "C_vbb_h",
+     "type": "C",
+     "nodes": [
+      "vbbot",
+      "vee"
+     ],
+     "value": "100n"
+    },
+    {
+     "name": "R_vbc_f",
+     "type": "R",
+     "nodes": [
+      "vcc",
+      "vbcas"
+     ],
+     "value": "4.99k"
+    },
+    {
+     "name": "V_vbc",
+     "type": "V",
+     "nodes": [
+      "vbcas",
+      "vee"
+     ],
+     "value": "5.000 ; LM4040DIM3-5.0 shunt"
+    },
+    {
+     "name": "C_vbc_b",
+     "type": "C",
+     "nodes": [
+      "vbcas",
+      "vee"
+     ],
+     "value": "10u"
+    },
+    {
+     "name": "C_vbc_h",
+     "type": "C",
+     "nodes": [
+      "vbcas",
+      "vee"
+     ],
+     "value": "100n"
+    }
+   ],
+   "sim_only": [
+    {
+     "name": "R_zrail",
+     "type": "R",
+     "nodes": [
+      "vref_ideal",
+      "vref_l"
+     ],
+     "value": "{zrail_r}"
+    },
+    {
+     "name": "L_zrail",
+     "type": "L",
+     "nodes": [
+      "vref_l",
+      "vref_dac"
+     ],
+     "value": "{zrail_l} Rpar=2"
+    },
+    {
+     "name": "C_ref_blk",
+     "type": "C",
      "nodes": [
       "vref_dac",
       "0"
      ],
-     "value": "DC {vref_nom}",
-     "note": "LT3045 3.3V analog-domain LDO for cell FFs + inverters"
+     "value": "47u Rser=5m Lser=0.8n"
+    },
+    {
+     "name": "C_ref_hf",
+     "type": "C",
+     "nodes": [
+      "vref_dac",
+      "0"
+     ],
+     "value": "1u Rser=8m Lser=0.4n"
     }
-   ],
-   "sim_only": []
+   ]
   },
-  "iv": {
+  "cell_drive": {
+   "hardware": [],
+   "sim_only": [
+    {
+     "name": "V_rpar",
+     "type": "V",
+     "nodes": [
+      "rest_par",
+      "0"
+     ],
+     "value": "PULSE(0 1 0 0.2n 0.2n {Ts - 0.2n} {2*Ts})"
+    }
+   ]
+  },
+  "cell": {
    "hardware": [
     {
-     "name": "C_col_p",
-     "type": "C",
+     "name": "X01",
+     "type": "X",
      "nodes": [
+      "sel01",
+      "vref_dac",
+      "0",
       "cas_p",
-      "0"
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
      ],
-     "value": "15n"
+     "value": "params:",
+     "pins": []
     },
     {
-     "name": "C_col2_p",
-     "type": "C",
+     "name": "X02",
+     "type": "X",
      "nodes": [
-      "col_p",
-      "0"
-     ],
-     "value": "2.2n"
-    },
-    {
-     "name": "C_snub_p",
-     "type": "C",
-     "nodes": [
-      "col_p",
-      "csnb_p"
-     ],
-     "value": "1n"
-    },
-    {
-     "name": "R_snub_p",
-     "type": "R",
-     "nodes": [
-      "csnb_p",
-      "0"
-     ],
-     "value": "15"
-    },
-    {
-     "name": "L_iso_p",
-     "type": "L",
-     "nodes": [
+      "sel02",
+      "vref_dac",
+      "0",
       "cas_p",
-      "col_p"
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
      ],
-     "value": "680n"
+     "value": "params:",
+     "pins": []
     },
     {
-     "name": "R_damp_p",
-     "type": "R",
+     "name": "X03",
+     "type": "X",
      "nodes": [
+      "sel03",
+      "vref_dac",
+      "0",
       "cas_p",
-      "col_p"
-     ],
-     "value": "27"
-    },
-    {
-     "name": "C_col_m",
-     "type": "C",
-     "nodes": [
       "cas_m",
-      "0"
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
      ],
-     "value": "15n"
+     "value": "params:",
+     "pins": []
     },
     {
-     "name": "C_col2_m",
-     "type": "C",
+     "name": "X04",
+     "type": "X",
      "nodes": [
-      "col_m",
-      "0"
-     ],
-     "value": "2.2n"
-    },
-    {
-     "name": "C_snub_m",
-     "type": "C",
-     "nodes": [
-      "col_m",
-      "csnb_m"
-     ],
-     "value": "1n"
-    },
-    {
-     "name": "R_snub_m",
-     "type": "R",
-     "nodes": [
-      "csnb_m",
-      "0"
-     ],
-     "value": "15"
-    },
-    {
-     "name": "L_iso_m",
-     "type": "L",
-     "nodes": [
+      "sel04",
+      "vref_dac",
+      "0",
+      "cas_p",
       "cas_m",
-      "col_m"
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
      ],
-     "value": "680n"
+     "value": "params:",
+     "pins": []
     },
     {
-     "name": "R_damp_m",
-     "type": "R",
+     "name": "X05",
+     "type": "X",
      "nodes": [
+      "sel05",
+      "vref_dac",
+      "0",
+      "cas_p",
       "cas_m",
-      "col_m"
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
      ],
-     "value": "27"
+     "value": "params:",
+     "pins": []
     },
     {
-     "name": "R_f_p",
-     "type": "R",
+     "name": "X06",
+     "type": "X",
      "nodes": [
-      "out_p",
-      "col_p"
+      "sel06",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
      ],
-     "value": "{rf_val}"
+     "value": "params:",
+     "pins": []
     },
     {
-     "name": "C_f_p",
-     "type": "C",
+     "name": "X07",
+     "type": "X",
      "nodes": [
-      "out_p",
-      "col_p"
+      "sel07",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
      ],
-     "value": "{cf_val}"
+     "value": "params:",
+     "pins": []
     },
     {
-     "name": "R_f_m",
-     "type": "R",
+     "name": "X08",
+     "type": "X",
      "nodes": [
-      "out_m",
-      "col_m"
+      "sel08",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
      ],
-     "value": "270"
+     "value": "params:",
+     "pins": []
     },
     {
-     "name": "C_f_m",
-     "type": "C",
+     "name": "X09",
+     "type": "X",
      "nodes": [
-      "out_m",
-      "col_m"
+      "sel09",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
      ],
-     "value": "1.31e-09"
+     "value": "params:",
+     "pins": []
     },
     {
-     "name": "R_ld_p",
-     "type": "R",
+     "name": "X10",
+     "type": "X",
      "nodes": [
-      "out_p",
-      "v_vg"
+      "sel10",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
      ],
-     "value": "2200"
+     "value": "params:",
+     "pins": []
     },
     {
-     "name": "R_ld_m",
-     "type": "R",
+     "name": "X11",
+     "type": "X",
      "nodes": [
-      "out_m",
-      "v_vg"
+      "sel11",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
      ],
-     "value": "2200"
+     "value": "params:",
+     "pins": []
     },
     {
-     "name": "R_ld",
-     "type": "R",
+     "name": "X12",
+     "type": "X",
      "nodes": [
-      "out_p",
-      "out_m"
+      "sel12",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
      ],
-     "value": "2.2k",
-     "note": "defined diffout load (rescell 2026-12-14)"
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X13",
+     "type": "X",
+     "nodes": [
+      "sel13",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X14",
+     "type": "X",
+     "nodes": [
+      "sel14",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X15",
+     "type": "X",
+     "nodes": [
+      "sel15",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X16",
+     "type": "X",
+     "nodes": [
+      "sel16",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X17",
+     "type": "X",
+     "nodes": [
+      "sel17",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X18",
+     "type": "X",
+     "nodes": [
+      "sel18",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X19",
+     "type": "X",
+     "nodes": [
+      "sel19",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X20",
+     "type": "X",
+     "nodes": [
+      "sel20",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X21",
+     "type": "X",
+     "nodes": [
+      "sel21",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X22",
+     "type": "X",
+     "nodes": [
+      "sel22",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X23",
+     "type": "X",
+     "nodes": [
+      "sel23",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X24",
+     "type": "X",
+     "nodes": [
+      "sel24",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X25",
+     "type": "X",
+     "nodes": [
+      "sel25",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X26",
+     "type": "X",
+     "nodes": [
+      "sel26",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X27",
+     "type": "X",
+     "nodes": [
+      "sel27",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X28",
+     "type": "X",
+     "nodes": [
+      "sel28",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X29",
+     "type": "X",
+     "nodes": [
+      "sel29",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X30",
+     "type": "X",
+     "nodes": [
+      "sel30",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X31",
+     "type": "X",
+     "nodes": [
+      "sel31",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X32",
+     "type": "X",
+     "nodes": [
+      "sel32",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X33",
+     "type": "X",
+     "nodes": [
+      "sel33",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X34",
+     "type": "X",
+     "nodes": [
+      "sel34",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X35",
+     "type": "X",
+     "nodes": [
+      "sel35",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X36",
+     "type": "X",
+     "nodes": [
+      "sel36",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X37",
+     "type": "X",
+     "nodes": [
+      "sel37",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X38",
+     "type": "X",
+     "nodes": [
+      "sel38",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X39",
+     "type": "X",
+     "nodes": [
+      "sel39",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X40",
+     "type": "X",
+     "nodes": [
+      "sel40",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X41",
+     "type": "X",
+     "nodes": [
+      "sel41",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X42",
+     "type": "X",
+     "nodes": [
+      "sel42",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X43",
+     "type": "X",
+     "nodes": [
+      "sel43",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X44",
+     "type": "X",
+     "nodes": [
+      "sel44",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X45",
+     "type": "X",
+     "nodes": [
+      "sel45",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X46",
+     "type": "X",
+     "nodes": [
+      "sel46",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X47",
+     "type": "X",
+     "nodes": [
+      "sel47",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X48",
+     "type": "X",
+     "nodes": [
+      "sel48",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X49",
+     "type": "X",
+     "nodes": [
+      "sel49",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X50",
+     "type": "X",
+     "nodes": [
+      "sel50",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X51",
+     "type": "X",
+     "nodes": [
+      "sel51",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X52",
+     "type": "X",
+     "nodes": [
+      "sel52",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X53",
+     "type": "X",
+     "nodes": [
+      "sel53",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X54",
+     "type": "X",
+     "nodes": [
+      "sel54",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X55",
+     "type": "X",
+     "nodes": [
+      "sel55",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X56",
+     "type": "X",
+     "nodes": [
+      "sel56",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X57",
+     "type": "X",
+     "nodes": [
+      "sel57",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X58",
+     "type": "X",
+     "nodes": [
+      "sel58",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X59",
+     "type": "X",
+     "nodes": [
+      "sel59",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X60",
+     "type": "X",
+     "nodes": [
+      "sel60",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X61",
+     "type": "X",
+     "nodes": [
+      "sel61",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X62",
+     "type": "X",
+     "nodes": [
+      "sel62",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X63",
+     "type": "X",
+     "nodes": [
+      "sel63",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
+    },
+    {
+     "name": "X64",
+     "type": "X",
+     "nodes": [
+      "sel64",
+      "vref_dac",
+      "0",
+      "cas_p",
+      "cas_m",
+      "rtz_clk",
+      "rest_par",
+      "CELL_131GR"
+     ],
+     "value": "params:",
+     "pins": []
     }
    ],
    "sim_only": []
@@ -404,205 +1491,931 @@
    "hardware": [],
    "sim_only": [
     {
+     "name": "B_nsch",
+     "type": "B",
+     "nodes": [
+      "nsch",
+      "0"
+     ],
+     "value": "V = (V(sel01)+V(sel02)+V(sel03)+V(sel04)+V(sel05)+V(sel06)+V(sel07)+V(sel08) + V(sel09)+V(sel10)+V(sel11)+V(sel12)+V(sel13)+V(sel14)+V(sel15)+V(sel16) + V(sel17)+V(sel18)+V(sel19)+V(sel20)+V(sel21)+V(sel22)+V(sel23)+V(sel24) + V(sel25)+V(sel26)+V(sel27)+V(sel28)+V(sel29)+V(sel30)+V(sel31)+V(sel32) + V(sel33)+V(sel34)+V(sel35)+V(sel36)+V(sel37)+V(sel38)+V(sel39)+V(sel40) + V(sel41)+V(sel42)+V(sel43)+V(sel44)+V(sel45)+V(sel46)+V(sel47)+V(sel48) + V(sel49)+V(sel50)+V(sel51)+V(sel52)+V(sel53)+V(sel54)+V(sel55)+V(sel56) + V(sel57)+V(sel58)+V(sel59)+V(sel60)+V(sel61)+V(sel62)+V(sel63)+V(sel64)) - 32"
+    },
+    {
      "name": "B_diff",
      "type": "B",
      "nodes": [
       "diffout",
       "0"
      ],
-     "value": "V={(V(out_m)-V(out_p))*28/270}"
+     "value": "V = (V(xlr_hot) - V(xlr_cold)) / {v_per_code}"
     },
     {
-     "name": "R_do",
-     "type": "R",
+     "name": "B_ivd",
+     "type": "B",
      "nodes": [
-      "diffout",
+      "iv_diff",
       "0"
      ],
-     "value": "1Meg"
+     "value": "V = (V(iv_m) - V(iv_p)) / {v_per_code}"
+    },
+    {
+     "name": "B_ocm",
+     "type": "B",
+     "nodes": [
+      "out_cm",
+      "0"
+     ],
+     "value": "V = 0.5 * (V(out_p) + V(out_m))"
+    },
+    {
+     "name": "I_ac",
+     "type": "I",
+     "nodes": [
+      "cas_p",
+      "cas_m"
+     ],
+     "value": "DC 0 AC 1"
+    },
+    {
+     "name": "B_xdm",
+     "type": "B",
+     "nodes": [
+      "xdm",
+      "0"
+     ],
+     "value": "V = V(xlr_hot) - V(xlr_cold) ; meas-safe diff node"
     }
    ]
   },
-  "iv_amp": {
-   "hardware": [],
-   "sim_only": [
-    {
-     "name": "G_a_p",
-     "type": "G",
-     "nodes": [
-      "0",
-      "int_p",
-      "VALUE={ilim*tanh((V(v_vg)-V(col_p))*gmv/ilim)}"
-     ],
-     "value": ""
-    },
-    {
-     "name": "R_a_p",
-     "type": "R",
-     "nodes": [
-      "int_p",
-      "0"
-     ],
-     "value": "{r1}"
-    },
-    {
-     "name": "C_a_p",
-     "type": "C",
-     "nodes": [
-      "int_p",
-      "0"
-     ],
-     "value": "{c1}"
-    },
-    {
-     "name": "E_b_p",
-     "type": "E",
-     "nodes": [
-      "out_p",
-      "0",
-      "int_p",
-      "0"
-     ],
-     "value": "1"
-    },
-    {
-     "name": "R_ld_p",
-     "type": "R",
-     "nodes": [
-      "out_p",
-      "0"
-     ],
-     "value": "300"
-    },
-    {
-     "name": "G_a_m",
-     "type": "G",
-     "nodes": [
-      "0",
-      "int_m",
-      "VALUE={ilim*tanh((V(v_vg)-V(col_m))*gmv/ilim)}"
-     ],
-     "value": ""
-    },
-    {
-     "name": "R_a_m",
-     "type": "R",
-     "nodes": [
-      "int_m",
-      "0"
-     ],
-     "value": "{r1}"
-    },
-    {
-     "name": "C_a_m",
-     "type": "C",
-     "nodes": [
-      "int_m",
-      "0"
-     ],
-     "value": "{c1}"
-    },
-    {
-     "name": "E_b_m",
-     "type": "E",
-     "nodes": [
-      "out_m",
-      "0",
-      "int_m",
-      "0"
-     ],
-     "value": "1"
-    },
-    {
-     "name": "R_ld_m",
-     "type": "R",
-     "nodes": [
-      "out_m",
-      "0"
-     ],
-     "value": "300"
-    }
-   ]
-  },
-  "cell_drive": {
+  "iv": {
    "hardware": [
     {
-     "name": "ISOk",
-     "type": "X",
-     "part": "ISO6760FDWR",
+     "name": "C_col1_p",
+     "type": "C",
      "nodes": [
-      "selN_fpga",
-      "dN",
-      "vdd_fpga",
-      "vcc_ff",
+      "cas_p",
       "0"
      ],
-     "value": "unit n of 6-ch isolator, 11 pkgs/ch (64 D + UNMUTE_EN + 1 spare)",
-     "pins": [
-      "IN",
-      "OUT",
-      "VDD1",
-      "VDD2",
-      "GND"
-     ]
+     "value": "22n Rser=10m"
+    },
+    {
+     "name": "L_iso_p",
+     "type": "L",
+     "nodes": [
+      "cas_p",
+      "col_p"
+     ],
+     "value": "500n Rser=16.5m"
+    },
+    {
+     "name": "R_damp_p",
+     "type": "R",
+     "nodes": [
+      "cas_p",
+      "col_p"
+     ],
+     "value": "22"
+    },
+    {
+     "name": "C_col1_m",
+     "type": "C",
+     "nodes": [
+      "cas_m",
+      "0"
+     ],
+     "value": "22n Rser=10m"
+    },
+    {
+     "name": "L_iso_m",
+     "type": "L",
+     "nodes": [
+      "cas_m",
+      "col_m"
+     ],
+     "value": "500n Rser=16.5m"
+    },
+    {
+     "name": "R_damp_m",
+     "type": "R",
+     "nodes": [
+      "cas_m",
+      "col_m"
+     ],
+     "value": "22"
+    },
+    {
+     "name": "R_f_p",
+     "type": "R",
+     "nodes": [
+      "iv_p",
+      "col_p"
+     ],
+     "value": "{rf_val}"
+    },
+    {
+     "name": "C_f_p",
+     "type": "C",
+     "nodes": [
+      "iv_p",
+      "col_p"
+     ],
+     "value": "{cf_val}"
+    },
+    {
+     "name": "R_f_m",
+     "type": "R",
+     "nodes": [
+      "iv_m",
+      "col_m"
+     ],
+     "value": "{rf_val}"
+    },
+    {
+     "name": "C_f_m",
+     "type": "C",
+     "nodes": [
+      "iv_m",
+      "col_m"
+     ],
+     "value": "{cf_val}"
     }
    ],
-   "sim_only": [
+   "sim_only": []
+  },
+  "iv_amp": {
+   "hardware": [
     {
-     "name": "Vpwa",
-     "type": "V",
+     "name": "X_tia_pa",
+     "type": "X",
      "nodes": [
-      "pwa",
-      "0"
+      "v_vg",
+      "col_p",
+      "vcc",
+      "vee",
+      "oaa_p"
      ],
-     "value": "PULSE(0 1 {t0} {tedge} {tedge} {twid} {Ts})"
+     "value": "OPA1612A",
+     "pins": [
+      "inp",
+      "inm",
+      "vcc",
+      "vee",
+      "opa_o"
+     ]
     },
     {
-     "name": "Vpwb",
-     "type": "V",
+     "name": "X_tia_pb",
+     "type": "X",
      "nodes": [
-      "pwb",
-      "0"
+      "v_vg",
+      "col_p",
+      "vcc",
+      "vee",
+      "oab_p"
      ],
-     "value": "PULSE(0 1 {t0+skew} {tedge} {tedge} {twid} {Ts})"
+     "value": "OPA1612A",
+     "pins": [
+      "inp",
+      "inm",
+      "vcc",
+      "vee",
+      "opa_o"
+     ]
     },
     {
-     "name": "R_pwa",
+     "name": "R_oab_pa",
      "type": "R",
      "nodes": [
-      "pwa",
-      "0"
+      "oaa_p",
+      "oa_p"
      ],
-     "value": "1Meg"
+     "value": "10"
     },
     {
-     "name": "R_pwb",
+     "name": "R_oab_pb",
      "type": "R",
      "nodes": [
-      "pwb",
-      "0"
+      "oab_p",
+      "oa_p"
      ],
-     "value": "1Meg"
+     "value": "10"
     },
     {
-     "name": "Vnsch",
-     "type": "V",
+     "name": "X_buf_p",
+     "type": "X",
      "nodes": [
-      "nsch",
-      "0"
+      "oa_p",
+      "vcc",
+      "vee",
+      "iv_p"
      ],
-     "value": "PWL file=\"C:\\Users\\ccros\\Documents\\LTspice\\pwl112\\nsch.txt\""
+     "value": "BUF634A",
+     "pins": [
+      "bin",
+      "vcc",
+      "vee",
+      "out"
+     ]
     },
     {
-     "name": "R_nsch",
+     "name": "X_tia_ma",
+     "type": "X",
+     "nodes": [
+      "v_vg",
+      "col_m",
+      "vcc",
+      "vee",
+      "oaa_m"
+     ],
+     "value": "OPA1612A",
+     "pins": [
+      "inp",
+      "inm",
+      "vcc",
+      "vee",
+      "opa_o"
+     ]
+    },
+    {
+     "name": "X_tia_mb",
+     "type": "X",
+     "nodes": [
+      "v_vg",
+      "col_m",
+      "vcc",
+      "vee",
+      "oab_m"
+     ],
+     "value": "OPA1612A",
+     "pins": [
+      "inp",
+      "inm",
+      "vcc",
+      "vee",
+      "opa_o"
+     ]
+    },
+    {
+     "name": "R_oab_ma",
      "type": "R",
      "nodes": [
-      "nsch",
+      "oaa_m",
+      "oa_m"
+     ],
+     "value": "10"
+    },
+    {
+     "name": "R_oab_mb",
+     "type": "R",
+     "nodes": [
+      "oab_m",
+      "oa_m"
+     ],
+     "value": "10"
+    },
+    {
+     "name": "X_buf_m",
+     "type": "X",
+     "nodes": [
+      "oa_m",
+      "vcc",
+      "vee",
+      "iv_m"
+     ],
+     "value": "BUF634A",
+     "pins": [
+      "bin",
+      "vcc",
+      "vee",
+      "out"
+     ]
+    },
+    {
+     "name": "R_mfb_in_p",
+     "type": "R",
+     "nodes": [
+      "iv_p",
+      "a_p"
+     ],
+     "value": "560"
+    },
+    {
+     "name": "C_mfb_sh_p",
+     "type": "C",
+     "nodes": [
+      "a_p",
       "0"
      ],
-     "value": "1Meg"
+     "value": "2.7n"
+    },
+    {
+     "name": "R_mfb_s_p",
+     "type": "R",
+     "nodes": [
+      "a_p",
+      "vsum_p"
+     ],
+     "value": "210"
+    },
+    {
+     "name": "R_mfb_fb_p",
+     "type": "R",
+     "nodes": [
+      "out_p",
+      "a_p"
+     ],
+     "value": "560"
+    },
+    {
+     "name": "C_mfb_fb_p",
+     "type": "C",
+     "nodes": [
+      "out_p",
+      "vsum_p"
+     ],
+     "value": "680p"
+    },
+    {
+     "name": "X_mfb_pa",
+     "type": "X",
+     "nodes": [
+      "v_ref_v",
+      "vsum_p",
+      "vcc",
+      "vee",
+      "ova_p"
+     ],
+     "value": "OPA1612A",
+     "pins": [
+      "inp",
+      "inm",
+      "vcc",
+      "vee",
+      "opa_o"
+     ]
+    },
+    {
+     "name": "X_mfb_pb",
+     "type": "X",
+     "nodes": [
+      "v_ref_v",
+      "vsum_p",
+      "vcc",
+      "vee",
+      "ovb_p"
+     ],
+     "value": "OPA1612A",
+     "pins": [
+      "inp",
+      "inm",
+      "vcc",
+      "vee",
+      "opa_o"
+     ]
+    },
+    {
+     "name": "R_mfb_oaba_p",
+     "type": "R",
+     "nodes": [
+      "ova_p",
+      "oav_p"
+     ],
+     "value": "10"
+    },
+    {
+     "name": "R_mfb_oabb_p",
+     "type": "R",
+     "nodes": [
+      "ovb_p",
+      "oav_p"
+     ],
+     "value": "10"
+    },
+    {
+     "name": "X_buf2_p",
+     "type": "X",
+     "nodes": [
+      "oav_p",
+      "vcc",
+      "vee",
+      "out_p"
+     ],
+     "value": "BUF634A",
+     "pins": [
+      "bin",
+      "vcc",
+      "vee",
+      "out"
+     ]
+    },
+    {
+     "name": "R_mfb_in_m",
+     "type": "R",
+     "nodes": [
+      "iv_m",
+      "a_m"
+     ],
+     "value": "560"
+    },
+    {
+     "name": "C_mfb_sh_m",
+     "type": "C",
+     "nodes": [
+      "a_m",
+      "0"
+     ],
+     "value": "2.7n"
+    },
+    {
+     "name": "R_mfb_s_m",
+     "type": "R",
+     "nodes": [
+      "a_m",
+      "vsum_m"
+     ],
+     "value": "210"
+    },
+    {
+     "name": "R_mfb_fb_m",
+     "type": "R",
+     "nodes": [
+      "out_m",
+      "a_m"
+     ],
+     "value": "560"
+    },
+    {
+     "name": "C_mfb_fb_m",
+     "type": "C",
+     "nodes": [
+      "out_m",
+      "vsum_m"
+     ],
+     "value": "680p"
+    },
+    {
+     "name": "X_mfb_ma",
+     "type": "X",
+     "nodes": [
+      "v_ref_v",
+      "vsum_m",
+      "vcc",
+      "vee",
+      "ova_m"
+     ],
+     "value": "OPA1612A",
+     "pins": [
+      "inp",
+      "inm",
+      "vcc",
+      "vee",
+      "opa_o"
+     ]
+    },
+    {
+     "name": "X_mfb_mb",
+     "type": "X",
+     "nodes": [
+      "v_ref_v",
+      "vsum_m",
+      "vcc",
+      "vee",
+      "ovb_m"
+     ],
+     "value": "OPA1612A",
+     "pins": [
+      "inp",
+      "inm",
+      "vcc",
+      "vee",
+      "opa_o"
+     ]
+    },
+    {
+     "name": "R_mfb_oaba_m",
+     "type": "R",
+     "nodes": [
+      "ova_m",
+      "oav_m"
+     ],
+     "value": "10"
+    },
+    {
+     "name": "R_mfb_oabb_m",
+     "type": "R",
+     "nodes": [
+      "ovb_m",
+      "oav_m"
+     ],
+     "value": "10"
+    },
+    {
+     "name": "X_buf2_m",
+     "type": "X",
+     "nodes": [
+      "oav_m",
+      "vcc",
+      "vee",
+      "out_m"
+     ],
+     "value": "BUF634A",
+     "pins": [
+      "bin",
+      "vcc",
+      "vee",
+      "out"
+     ]
+    },
+    {
+     "name": "Q_cas_p",
+     "type": "Q",
+     "nodes": [
+      "iv_p",
+      "bcas_p",
+      "mid_p"
+     ],
+     "value": "BCP56"
+    },
+    {
+     "name": "R_bc_p",
+     "type": "R",
+     "nodes": [
+      "vbcas",
+      "bcas_p"
+     ],
+     "value": "100"
+    },
+    {
+     "name": "Q_bot_p",
+     "type": "Q",
+     "nodes": [
+      "mid_p",
+      "bbot_p",
+      "em_p"
+     ],
+     "value": "BCP56"
+    },
+    {
+     "name": "R_bb_p",
+     "type": "R",
+     "nodes": [
+      "vbbot",
+      "bbot_p"
+     ],
+     "value": "100"
+    },
+    {
+     "name": "R_e_p",
+     "type": "R",
+     "nodes": [
+      "em_p",
+      "vee"
+     ],
+     "value": "39.2"
+    },
+    {
+     "name": "Q_cas_m",
+     "type": "Q",
+     "nodes": [
+      "iv_m",
+      "bcas_m",
+      "mid_m"
+     ],
+     "value": "BCP56"
+    },
+    {
+     "name": "R_bc_m",
+     "type": "R",
+     "nodes": [
+      "vbcas",
+      "bcas_m"
+     ],
+     "value": "100"
+    },
+    {
+     "name": "Q_bot_m",
+     "type": "Q",
+     "nodes": [
+      "mid_m",
+      "bbot_m",
+      "em_m"
+     ],
+     "value": "BCP56"
+    },
+    {
+     "name": "R_bb_m",
+     "type": "R",
+     "nodes": [
+      "vbbot",
+      "bbot_m"
+     ],
+     "value": "100"
+    },
+    {
+     "name": "R_e_m",
+     "type": "R",
+     "nodes": [
+      "em_m",
+      "vee"
+     ],
+     "value": "39.2"
+    },
+    {
+     "name": "Q_cas2_p",
+     "type": "Q",
+     "nodes": [
+      "out_p",
+      "bcas2_p",
+      "mid2_p"
+     ],
+     "value": "BCP56"
+    },
+    {
+     "name": "R_bc2_p",
+     "type": "R",
+     "nodes": [
+      "vbcas",
+      "bcas2_p"
+     ],
+     "value": "100"
+    },
+    {
+     "name": "Q_bot2_p",
+     "type": "Q",
+     "nodes": [
+      "mid2_p",
+      "bbot2_p",
+      "em2_p"
+     ],
+     "value": "BCP56"
+    },
+    {
+     "name": "R_bb2_p",
+     "type": "R",
+     "nodes": [
+      "vbbot",
+      "bbot2_p"
+     ],
+     "value": "100"
+    },
+    {
+     "name": "R_e2_p",
+     "type": "R",
+     "nodes": [
+      "em2_p",
+      "vee"
+     ],
+     "value": "71.5"
+    },
+    {
+     "name": "Q_cas2_m",
+     "type": "Q",
+     "nodes": [
+      "out_m",
+      "bcas2_m",
+      "mid2_m"
+     ],
+     "value": "BCP56"
+    },
+    {
+     "name": "R_bc2_m",
+     "type": "R",
+     "nodes": [
+      "vbcas",
+      "bcas2_m"
+     ],
+     "value": "100"
+    },
+    {
+     "name": "Q_bot2_m",
+     "type": "Q",
+     "nodes": [
+      "mid2_m",
+      "bbot2_m",
+      "em2_m"
+     ],
+     "value": "BCP56"
+    },
+    {
+     "name": "R_bb2_m",
+     "type": "R",
+     "nodes": [
+      "vbbot",
+      "bbot2_m"
+     ],
+     "value": "100"
+    },
+    {
+     "name": "R_e2_m",
+     "type": "R",
+     "nodes": [
+      "em2_m",
+      "vee"
+     ],
+     "value": "71.5"
     }
-   ]
+   ],
+   "sim_only": []
+  },
+  "servo": {
+   "hardware": [
+    {
+     "name": "R_srv_p",
+     "type": "R",
+     "nodes": [
+      "out_p",
+      "srv_cm"
+     ],
+     "value": "100k"
+    },
+    {
+     "name": "R_srv_m",
+     "type": "R",
+     "nodes": [
+      "out_m",
+      "srv_cm"
+     ],
+     "value": "100k"
+    },
+    {
+     "name": "C_srv_cm",
+     "type": "C",
+     "nodes": [
+      "srv_cm_out",
+      "srv_cm"
+     ],
+     "value": "1u"
+    },
+    {
+     "name": "X616a",
+     "type": "X",
+     "nodes": [
+      "0",
+      "srv_cm",
+      "vcc",
+      "vee",
+      "srv_cm_out"
+     ],
+     "value": "ADA4522A",
+     "pins": [
+      "inp",
+      "inm",
+      "vcc",
+      "vee",
+      "out"
+     ]
+    },
+    {
+     "name": "R_srv_inj",
+     "type": "R",
+     "nodes": [
+      "srv_cm_out",
+      "vref_v_mid"
+     ],
+     "value": "200k"
+    },
+    {
+     "name": "R_sdv_p",
+     "type": "R",
+     "nodes": [
+      "out_p",
+      "srv_dp"
+     ],
+     "value": "332k"
+    },
+    {
+     "name": "C_sdv_p",
+     "type": "C",
+     "nodes": [
+      "srv_dp",
+      "0"
+     ],
+     "value": "1u"
+    },
+    {
+     "name": "R_sdv_m",
+     "type": "R",
+     "nodes": [
+      "out_m",
+      "srv_dm"
+     ],
+     "value": "332k"
+    },
+    {
+     "name": "C_sdv_m",
+     "type": "C",
+     "nodes": [
+      "srv_d_out",
+      "srv_dm"
+     ],
+     "value": "1u"
+    },
+    {
+     "name": "X616b",
+     "type": "X",
+     "nodes": [
+      "srv_dp",
+      "srv_dm",
+      "vcc",
+      "vee",
+      "srv_d_out"
+     ],
+     "value": "ADA4522A",
+     "pins": [
+      "inp",
+      "inm",
+      "vcc",
+      "vee",
+      "out"
+     ]
+    },
+    {
+     "name": "R_sdv_inj",
+     "type": "R",
+     "nodes": [
+      "srv_d_out",
+      "vsum_p"
+     ],
+     "value": "100k"
+    },
+    {
+     "name": "R_sdv_bal",
+     "type": "R",
+     "nodes": [
+      "vsum_m",
+      "v_ref_v"
+     ],
+     "value": "100k"
+    }
+   ],
+   "sim_only": []
+  },
+  "output": {
+   "hardware": [
+    {
+     "name": "R_bo_p",
+     "type": "R",
+     "nodes": [
+      "out_p",
+      "obp"
+     ],
+     "value": "24.9"
+    },
+    {
+     "name": "R_bo_m",
+     "type": "R",
+     "nodes": [
+      "out_m",
+      "obm"
+     ],
+     "value": "24.9"
+    },
+    {
+     "name": "R_k601_p",
+     "type": "R",
+     "nodes": [
+      "obp",
+      "xlr_hot"
+     ],
+     "value": "{ron_relay}"
+    },
+    {
+     "name": "R_k601_m",
+     "type": "R",
+     "nodes": [
+      "obm",
+      "xlr_cold"
+     ],
+     "value": "{ron_relay}"
+    },
+    {
+     "name": "C_xrf_p",
+     "type": "C",
+     "nodes": [
+      "xlr_hot",
+      "0"
+     ],
+     "value": "220p"
+    },
+    {
+     "name": "C_xrf_m",
+     "type": "C",
+     "nodes": [
+      "xlr_cold",
+      "0"
+     ],
+     "value": "220p"
+    },
+    {
+     "name": "R_load",
+     "type": "R",
+     "nodes": [
+      "out_p",
+      "out_m"
+     ],
+     "value": "{r_load}"
+    }
+   ],
+   "sim_only": []
   },
   "retimer": {
    "hardware": [
@@ -680,47 +2493,80 @@
   }
  },
  "notes": {
-  "rails_refs": "DC sources = regulated rails / references (bom 9); values are the ratified operating points",
-  "probe": "measurement only",
-  "iv_amp": "behavioural OPA1612-class amp + buffer: hardware = OPA1612 + BUF634A per rail (bom 4)",
-  "cell_drive": "FF Q/Qb levels vlo/vhi + RTZ window: realised by SN74LVC1G74 + level network (bom 1.2)",
-  "replica_ff": "= the same LVC1G74 Q/Qb outputs (3.3 V logic)",
-  "cell": "10R base stoppers"
+  "rails_refs": "shared CCS bias block: LM4040-2.5 (vbbot = N15A+2.5 V) + LM4040-5.0 (vbcas = N15A+5.0 V), 5.49k/4.99k feeds P15A->N15A (zero AGND return) + 10u/100n bypass",
+  "cell_drive": "sel stimulus + RTZ window sources (sim); hardware = ISO6760 moat output -> 374A D",
+  "cell": "cell subckt instances (rescell)",
+  "probe": "AC stimulus + code-domain measurement sources",
+  "iv_amp": "class-A CCS cascode sinks (verified .ac/.noise/.tran 2026-12-16): BCP56-16 pair + 100R base stoppers + R_e degeneration; 45.2 mA on iv_p/m keeps BUF634A sourcing-only (+10.6..+80 mA; 2f P15A ripple 9.46 -> 2.12 mA); 24.8 mA S2 sinks on out_p/m are DNP",
+  "servo": "U616 ADA4522-2 split-axis servos: CM loop R_srv 100k -> X616a -> 200k into vref_v_mid; diff loop R_sdv 332k -> X616b -> 100k into vsum_p (+100k R_sdv_bal on vsum_m)",
+  "output": "Rev B Block-4 output: 24.9R build-out + K601/602 (closed) + 220p XLR shunts + 2.2k R690"
  },
  "interface_nets": [
-  "dN",
-  "dinN",
-  "q_pN",
-  "q_mN",
-  "cas_p",
-  "cas_m",
-  "col_p",
-  "col_m",
-  "out_p",
-  "out_m",
-  "v_vg",
-  "vref_dac",
-  "vcc_ff",
-  "cell_clk",
-  "selN"
+  "sel01",
+  "sel02",
+  "sel03",
+  "sel04",
+  "sel05",
+  "sel06",
+  "sel07",
+  "sel08",
+  "sel09",
+  "sel10",
+  "sel11",
+  "sel12",
+  "sel13",
+  "sel14",
+  "sel15",
+  "sel16",
+  "sel17",
+  "sel18",
+  "sel19",
+  "sel20",
+  "sel21",
+  "sel22",
+  "sel23",
+  "sel24",
+  "sel25",
+  "sel26",
+  "sel27",
+  "sel28",
+  "sel29",
+  "sel30",
+  "sel31",
+  "sel32",
+  "sel33",
+  "sel34",
+  "sel35",
+  "sel36",
+  "sel37",
+  "sel38",
+  "sel39",
+  "sel40",
+  "sel41",
+  "sel42",
+  "sel43",
+  "sel44",
+  "sel45",
+  "sel46",
+  "sel47",
+  "sel48",
+  "sel49",
+  "sel50",
+  "sel51",
+  "sel52",
+  "sel53",
+  "sel54",
+  "sel55",
+  "sel56",
+  "sel57",
+  "sel58",
+  "sel59",
+  "sel60",
+  "sel61",
+  "sel62",
+  "sel63",
+  "sel64",
+  "vref_ideal"
  ],
- "dead_nets": [
-  "vcc15",
-  "vfr2",
-  "vp8",
-  "bsN1",
-  "bsN2",
-  "q4_base",
-  "ns1p",
-  "ns1m",
-  "casb2",
-  "padb_base",
-  "padb_ep",
-  "v_roff",
-  "bus_plus",
-  "bus_minus",
-  "vfr",
-  "ve1",
-  "vb1"
- ]
+ "dead_nets": []
 }

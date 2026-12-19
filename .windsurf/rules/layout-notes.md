@@ -39,3 +39,26 @@ intent must be captured as we design**, not deferred to the layout phase.
     the 374A D-pin edge (sel -> INV -> FF2.D short and equal); FF power islands fed from V_REF_DAC.
   * Pkg clock MCLK01..16 is a global net per package (length-match per the LMK tree rules); cell
     sel lines post-moat: ISO6760 OUT -> 374A D within the old translator locality rule.
+
+## Summing-node capacitance discipline (COL_P/M, VSUM_P/M)
+
+*From the Rev B TI-silicon stability gate (2026-12-15):* BUF634A Z_out is inductive (`L_o ≈ 49 nH`); any stray shunt C on the summing nodes forms a tank that can collapse loop phase margin. Layout must:
+
+- Keep `COL_P/M` and `VSUM_P/M` copper islands minimal; **void the reference ground plane directly beneath** those pads/traces (parasitic node C target `< 5–10 pF`).
+- No bypass/shunt caps on those nodes — decoupling lives only on supply pins.
+- `10 µF` X7R + `100 nF` C0G at every `OPA1612`/`BUF634A` `P15A`/`N15A` pin, to `GND` (not rail-to-rail); no ferrite beads or `> 0.5 Ω` series between `LT3045`/`LT3094` POL outputs and I/V supply pins.
+
+## Class-A CCS sinks (Q23x/Q24x + LM4040 bias block, 2026-12-16)
+
+- **Q_cas collector tab (SOT-223 = C) sits on `IV_P/M` / `OUT_P/M`**: give it a compact thermal pour
+  (0.56 W worst case) directly under/beside the package — sized for heat, NOT a big plane; it is
+  still a signal node, so keep the pour small and void the reference plane under it.
+- Sink pair sits next to its BUF634A: short `IV_P/M` -> collector trace; `V_B_CAS`/`V_B_BOT`
+  base-stopper Rs go *at the transistor bases*, not at the ref.
+- LM4040 pair + feed Rs is a shared per-channel block; its whole ~10 mA stays in the
+  `P15A <-> N15A` loop — no track from the bias block to AGND anywhere.
+- **BUF634AIDRBR (DRB VSON-8)**: exposed pad = `N15A` (V-), 2x2 0.2 mm via array into the N15A
+  pour/spreader; 0.86 W worst-case Stage-1 is the reason the package changed from DDA to DRB —
+  do not shrink the N15A copper under the part.
+- Stage-2 sink footprints (Q24x/R24x) are **DNP** by default — populated only for >=300 R
+  headphone/studio loads; keep their pads accessible post-assembly.

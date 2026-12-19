@@ -7,6 +7,6 @@
   (fp_rect (start -8.50 -10.00) (end 8.50 10.00) (stroke (width 0.1) (type default)) (fill none) (layer "F.Fab"))
   (fp_rect (start -8.80 -10.30) (end 8.80 10.30) (stroke (width 0.05) (type default)) (fill none) (layer "F.CrtYd"))
   (fp_text user "${REFERENCE}" (at 0 0 0) (layer "F.Fab") (effects (font (size 1.27 1.27))))
-  (pad "1" thru_hole circle (at -5.00 0.00) (size 2.80 2.80) (drill 1.30) (layers "*.Cu" "*.Mask") (uuid "7f8418bc-8824-459f-b5f6-f5831240242d"))
-  (pad "2" thru_hole circle (at 5.00 0.00) (size 2.80 2.80) (drill 1.30) (layers "*.Cu" "*.Mask") (uuid "9c9c6dbc-1c39-4a38-8863-1426735f5945"))
+  (pad "1" thru_hole circle (at -5.00 0.00) (size 2.80 2.80) (drill 1.30) (layers "*.Cu" "*.Mask") (uuid "6b6af180-5757-4b19-b904-1cc623498f5e"))
+  (pad "2" thru_hole circle (at 5.00 0.00) (size 2.80 2.80) (drill 1.30) (layers "*.Cu" "*.Mask") (uuid "e16631a7-eed4-46a5-9946-28c7d3ac74a7"))
 )
